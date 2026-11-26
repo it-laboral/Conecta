@@ -158,4 +158,40 @@
       </div>
     </div>
   }
+
+
+  <!-- 2. EL NUEVO MODAL DE CATEGORÍA (va justo después, antes del último </div>) -->
+  @if (modalCategoriaAbierto) {
+    <div class="modal-backdrop" (click)="cerrarModalCategoria()">
+      <div class="modal-content card-form" (click)="$event.stopPropagation()">
+        <header class="modal-header">
+          <h4>{{ modoEdicionCategoria ? '✏️ Editar Categoría' : '📁 Nueva Categoría' }}</h4>
+          <button type="button" class="btn-close" (click)="cerrarModalCategoria()">✕</button>
+        </header>
+
+        <form (ngSubmit)="guardarCategoria()">
+          <div class="form-group">
+            <label for="nombreCategoria">Nombre de la Categoría</label>
+            <input
+              type="text"
+              id="nombreCategoria"
+              name="nombreCategoria"
+              [(ngModel)]="nombreCategoriaInput"
+              placeholder="Ej: Diseño Industrial, Desarrollo Web..."
+              required
+            />
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn-secondary" (click)="cerrarModalCategoria()">
+              Cancelar
+            </button>
+            <button type="submit" class="btn-primary">
+              {{ modoEdicionCategoria ? 'Guardar Cambios' : 'Crear Categoría' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
 </div>

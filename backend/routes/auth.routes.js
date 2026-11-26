@@ -34,6 +34,7 @@ router.post('/solicitar-recupero', async (req, res) => {
   if (!email) {
     return res.status(400).json({ success: false, message: 'El e-mail es obligatorio.' });
   }
+  const emailNormalizado = email.trim().toLowerCase();
 
   try {
     let tabla = null;
@@ -41,21 +42,22 @@ router.post('/solicitar-recupero', async (req, res) => {
     let idColumna = null;
 
     // 1. Buscar en ADMINISTRADOR
-    const [administradores] = await db.query('SELECT * FROM administrador WHERE email = ?', [email]);
+    const [administradores] = await db.query('SELECT * FROM administrador WHERE LOWER(email) = ?', [emailNormalizado]);
+    
     if (administradores.length > 0) {
       tabla = 'administrador';
       usuario = administradores[0];
       idColumna = 'id';
     } else {
       // 2. Buscar en POSTULANTE
-      const [postulantes] = await db.query('SELECT * FROM postulante WHERE email = ?', [email]);
+      const [postulantes] = await db.query('SELECT * FROM postulante WHERE LOWER(email) = ?', [emailNormalizado]);
       if (postulantes.length > 0) {
         tabla = 'postulante';
         usuario = postulantes[0];
         idColumna = 'id_postulante';
       } else {
         // 3. Buscar en EMPRESA
-        const [empresas] = await db.query('SELECT * FROM empresa WHERE email = ?', [email]);
+        const [empresas] = await db.query('SELECT * FROM empresa WHERE LOWER(email) = ?', [emailNormalizado]);
         if (empresas.length > 0) {
           tabla = 'empresa';
           usuario = empresas[0];
@@ -65,10 +67,10 @@ router.post('/solicitar-recupero', async (req, res) => {
     }
 
     // Respuesta genérica por seguridad si el e-mail no existe
-    if (!usuario) {
-      return res.json({ 
-        success: true, 
-        message: 'Si el e-mail está registrado en el sistema, recibirás un enlace de recuperación a la brevedad.' 
+    if (!usuario || usuario.estado === 'Inactivo') {
+      return res.json({
+        success: true,
+        message: 'Si el e-mail está registrado en el sistema, recibirás un enlace de recuperación a la brevedad.'
       });
     }
 
@@ -83,7 +85,8 @@ router.post('/solicitar-recupero', async (req, res) => {
     );
 
     // Enlace para el frontend Angular
-    const linkRecupero = `http://localhost:4200/restablecer-password?token=${token}`;
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:4200').replace(/\/+$/, '');
+    const linkRecupero = `${frontendUrl}/restablecer-password?token=${token}`;
 
     // Enviar correo (usa EMAIL_USER del .env para prevenir rechazos del servidor SMTP)
     const remitente = process.env.EMAIL_USER ? `"ITB Conecta" <${process.env.EMAIL_USER}>` : '"ITB Conecta" <itbconecta@gmail.com>';
@@ -108,6 +111,8 @@ router.post('/solicitar-recupero', async (req, res) => {
         </div>
       `
     });
+
+    console.log(`[RECUPERO] ${usuario.email} -> ${linkRecupero}`);
 
     return res.json({ 
       success: true, 

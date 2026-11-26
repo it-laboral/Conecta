@@ -9,8 +9,11 @@
             <i class="fa-solid fa-circle-check"></i>
           }
         </div>
-        <h3>{{ data.esConfirmacion ? 'Confirmación' : '¡Aviso!' }}</h3>
+        @if (data.esConfirmacion) {
+          <h3>Confirmación</h3>
+        }
         <p>{{ data.alert }}</p>
+        
         
         <div class="alerta-botones">
           @if (data.esConfirmacion) {

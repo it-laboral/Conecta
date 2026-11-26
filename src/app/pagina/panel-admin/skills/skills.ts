@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators, FormsModule } from '@angular/forms';
 import { AdminService, CategoriaAdmin, SkillAdmin } from '../../../services/admin';
@@ -15,6 +15,7 @@ export class Skills implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly adminService = inject(AdminService);
   private readonly alertaService = inject(AlertaService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   categorias: CategoriaAdmin[] = [];
   skills: SkillAdmin[] = [];
@@ -28,6 +29,12 @@ export class Skills implements OnInit {
   idSkillEnEdicion: number | null = null;
   cargando = false;
 
+  // 1. Variables del modal de categorías
+  modalCategoriaAbierto = false;
+  modoEdicionCategoria = false;
+  idCategoriaEnEdicion: number | null = null;
+  nombreCategoriaInput = '';
+
   skillForm: FormGroup = this.fb.group({
     nombre: ['', [Validators.required, Validators.minLength(2)]],
     categoria_id: ['', [Validators.required]]
@@ -39,12 +46,40 @@ export class Skills implements OnInit {
   }
 
   // ==========================================
+  // NORMALIZACIÓN Y CONTROL DE DUPLICADOS
+  // ==========================================
+  private normalizarTexto(valor: string): string {
+    return valor.trim().replace(/\s+/g, ' ');
+  }
+
+  private existeSkillDuplicada(nombre: string, excluirId?: number | null): boolean {
+    const clave = this.normalizarTexto(nombre).toLowerCase();
+    return this.skills.some(
+      (s) => this.normalizarTexto(s.nombre).toLowerCase() === clave && s.id !== excluirId
+    );
+  }
+
+  private existeCategoriaDuplicada(nombre: string, excluirId?: number | null): boolean {
+    const clave = this.normalizarTexto(nombre).toLowerCase();
+    return this.categorias.some(
+      (c) => this.normalizarTexto(c.nombre).toLowerCase() === clave && Number(c.id) !== Number(excluirId)
+    );
+  }
+
+  // ==========================================
   // LÓGICA DE CATEGORÍAS
   // ==========================================
   cargarCategorias(): void {
     this.adminService.getCategoriasSkills().subscribe({
-      next: (data) => (this.categorias = data),
-      error: (err) => console.error('Error al cargar categorías', err)
+      next: (data) => {
+        this.categorias = [...data];
+        this.aplicarFiltros();
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        console.error('Error al cargar categorías', err);
+        this.cdr.detectChanges();
+      }
     });
   }
 
@@ -54,77 +89,129 @@ export class Skills implements OnInit {
     return cat ? cat.nombre : 'Sin categoría';
   }
 
+  // 2. Abre el modal en modo crear (sin prompt)
   agregarNuevaCategoria(): void {
-    const nombre = prompt('Ingresá el nombre de la nueva categoría:');
-    if (!nombre || !nombre.trim()) return;
-
-    this.adminService.crearCategoria(nombre.trim()).subscribe({
-      next: () => {
-        this.cargarCategorias();
-      },
-      error: (err) => console.error('Error al crear categoría:', err)
-    });
+    this.modoEdicionCategoria = false;
+    this.idCategoriaEnEdicion = null;
+    this.nombreCategoriaInput = '';
+    this.modalCategoriaAbierto = true;
   }
 
-  editarCategoriaActual(): void {
+  // 3. Abre el modal en modo editar (sin prompt)
+  async editarCategoriaActual(): Promise<void> {
     if (this.categoriaSeleccionadaId === 'todas') {
-      alert('Seleccioná una categoría específica para editar.');
+      await this.alertaService.mostrar('Seleccioná una categoría específica para editar.');
       return;
     }
 
     const catActual = this.categorias.find(c => Number(c.id) === Number(this.categoriaSeleccionadaId));
     if (!catActual) return;
 
-    const nuevoNombre = prompt('Editar nombre de la categoría:', catActual.nombre);
-    if (!nuevoNombre || !nuevoNombre.trim() || nuevoNombre === catActual.nombre) return;
+    this.modoEdicionCategoria = true;
+    this.idCategoriaEnEdicion = Number(catActual.id);
+    this.nombreCategoriaInput = catActual.nombre;
+    this.modalCategoriaAbierto = true;
+  }
 
-    this.adminService.actualizarCategoria(Number(catActual.id), nuevoNombre.trim()).subscribe({
-      next: () => {
-        this.cargarCategorias();
-      },
-      error: (err) => console.error('Error al actualizar categoría:', err)
-    });
+  cerrarModalCategoria(): void {
+    this.modalCategoriaAbierto = false;
+    this.modoEdicionCategoria = false;
+    this.idCategoriaEnEdicion = null;
+    this.nombreCategoriaInput = '';
+  }
+
+  async guardarCategoria(): Promise<void> {
+    const nombreLimpio = this.normalizarTexto(this.nombreCategoriaInput);
+    if (nombreLimpio.length < 2) {
+      await this.alertaService.mostrar('Ingresá un nombre de al menos 2 caracteres.');
+      return;
+    }
+
+    if (
+      this.existeCategoriaDuplicada(
+        nombreLimpio,
+        this.modoEdicionCategoria ? this.idCategoriaEnEdicion : null
+      )
+    ) {
+      await this.alertaService.mostrar(`La categoría "${nombreLimpio}" ya existe.`);
+      return;
+    }
+
+    if (this.modoEdicionCategoria && this.idCategoriaEnEdicion) {
+      const actual = this.categorias.find(c => Number(c.id) === this.idCategoriaEnEdicion);
+      if (actual && nombreLimpio === actual.nombre) {
+        this.cerrarModalCategoria();
+        return;
+      }
+
+      this.adminService.actualizarCategoria(this.idCategoriaEnEdicion, nombreLimpio).subscribe({
+        next: () => {
+          this.cargarCategorias();
+          this.cerrarModalCategoria();
+          this.alertaService.mostrar('Categoría actualizada correctamente.');
+        },
+        error: (err) => {
+          console.error('Error al actualizar categoría:', err);
+          this.alertaService.mostrar('No se pudo actualizar la categoría.');
+        }
+      });
+    } else {
+      this.adminService.crearCategoria(nombreLimpio).subscribe({
+        next: () => {
+          this.cargarCategorias();
+          this.cerrarModalCategoria();
+          this.alertaService.mostrar('Categoría creada correctamente.');
+        },
+        error: (err) => {
+          console.error('Error al crear categoría:', err);
+          this.alertaService.mostrar('No se pudo crear la categoría.');
+        }
+      });
+    }
   }
 
   async eliminarCategoriaActual(): Promise<void> {
-  if (this.categoriaSeleccionadaId === 'todas') {
-    await this.alertaService.mostrar('Seleccioná una categoría específica para eliminar.');
-    return;
+    if (this.categoriaSeleccionadaId === 'todas') {
+      await this.alertaService.mostrar('Seleccioná una categoría específica para eliminar.');
+      return;
+    }
+
+    const confirmado = await this.alertaService.confirmar('¿Estás seguro de eliminar esta categoría? Se desvinculará de sus habilidades.');
+
+    if (!confirmado) return;
+
+    this.adminService.eliminarCategoria(Number(this.categoriaSeleccionadaId)).subscribe({
+      next: () => {
+        this.categoriaSeleccionadaId = 'todas';
+        this.cargarCategorias();
+        this.cargarSkills();
+        this.alertaService.mostrar('Categoría eliminada correctamente');
+      },
+      error: (err) => {
+        console.error('Error al eliminar categoría:', err);
+        this.alertaService.mostrar('Ocurrió un error al intentar eliminar la categoría.');
+      }
+    });
   }
 
-  // 1. Usamos tu servicio de alerta con la cajita turquesa
-  const confirmado = await this.alertaService.confirmar('¿Estás seguro de eliminar esta categoría? Se desvinculará de sus habilidades.');
-  
-  if (!confirmado) return;
-
-  // 2. Si acepta, se ejecuta la petición al servicio
-  this.adminService.eliminarCategoria(Number(this.categoriaSeleccionadaId)).subscribe({
-    next: () => {
-      this.categoriaSeleccionadaId = 'todas';
-      this.cargarCategorias();
-      this.cargarSkills();
-      this.alertaService.mostrar('Categoría eliminada correctamente');
-    },
-    error: (err) => {
-      console.error('Error al eliminar categoría:', err);
-      this.alertaService.mostrar('Ocurrió un error al intentar eliminar la categoría.');
-    }
-  });
-}
   // ==========================================
   // LÓGICA DE SKILLS
   // ==========================================
   cargarSkills(): void {
     this.cargando = true;
+    this.cdr.detectChanges();
+
     this.adminService.getSkills().subscribe({
       next: (data) => {
-        this.skills = data;
+        this.skills = [...data];
         this.aplicarFiltros();
         this.cargando = false;
+        this.cdr.detectChanges();
       },
       error: (err) => {
         console.error('Error al cargar skills', err);
         this.cargando = false;
+        this.cdr.detectChanges();
       }
     });
   }
@@ -135,9 +222,9 @@ export class Skills implements OnInit {
         this.categoriaSeleccionadaId === 'todas' ||
         s.categoria_id === Number(this.categoriaSeleccionadaId);
 
-      const coincideTexto = s.nombre
+      const coincideTexto = this.normalizarTexto(s.nombre)
         .toLowerCase()
-        .includes(this.textoBusqueda.toLowerCase().trim());
+        .includes(this.normalizarTexto(this.textoBusqueda).toLowerCase());
 
       return coincideCategoria && coincideTexto;
     });
@@ -178,14 +265,25 @@ export class Skills implements OnInit {
     this.skillForm.reset();
   }
 
-  guardarSkill(): void {
+  async guardarSkill(): Promise<void> {
     if (this.skillForm.invalid) {
       this.skillForm.markAllAsTouched();
       return;
     }
 
+    const nombreLimpio = this.normalizarTexto(this.skillForm.value.nombre ?? '');
+    if (nombreLimpio.length < 2) {
+      await this.alertaService.mostrar('Ingresá un nombre de al menos 2 caracteres.');
+      return;
+    }
+
+    if (this.existeSkillDuplicada(nombreLimpio, this.modoEdicion ? this.idSkillEnEdicion : null)) {
+      await this.alertaService.mostrar(`La habilidad "${nombreLimpio}" ya existe en el catálogo.`);
+      return;
+    }
+
     const payload = {
-      nombre: this.skillForm.value.nombre,
+      nombre: nombreLimpio,
       categoria_id: Number(this.skillForm.value.categoria_id)
     };
 
@@ -194,37 +292,42 @@ export class Skills implements OnInit {
         next: () => {
           this.cargarSkills();
           this.cerrarModal();
+          this.alertaService.mostrar('Habilidad actualizada correctamente.');
         },
-        error: (err) => console.error('Error al actualizar skill:', err)
+        error: (err) => {
+          console.error('Error al actualizar skill:', err);
+          this.alertaService.mostrar('No se pudo actualizar la habilidad.');
+        }
       });
     } else {
       this.adminService.crearSkill(payload).subscribe({
         next: () => {
           this.cargarSkills();
           this.cerrarModal();
+          this.alertaService.mostrar('Habilidad creada correctamente.');
         },
-        error: (err) => console.error('Error al crear skill:', err)
+        error: (err) => {
+          console.error('Error al crear skill:', err);
+          this.alertaService.mostrar('No se pudo crear la habilidad.');
+        }
       });
     }
   }
 
   async eliminarSkill(id: number): Promise<void> {
-  // 1. Reemplazamos el confirm() nativo por la cajita turquesa
-  const confirmado = await this.alertaService.confirmar('¿Estás seguro de eliminar esta habilidad?');
-  
-  if (!confirmado) return;
+    const confirmado = await this.alertaService.confirmar('¿Estás seguro de eliminar esta habilidad?');
 
-  // 2. Si el usuario acepta, se ejecuta la petición normal
-  this.adminService.eliminarSkill(id).subscribe({
-    next: () => {
-      this.cargarSkills();
-      // Opcional: si querés mostrar un aviso de éxito después de borrar
-      this.alertaService.mostrar('Habilidad eliminada correctamente');
-    },
-    error: (err) => {
-      console.error('Error al eliminar skill:', err);
-      this.alertaService.mostrar('Ocurrió un error al intentar eliminar la habilidad.');
-    }
-  });
-}
+    if (!confirmado) return;
+
+    this.adminService.eliminarSkill(id).subscribe({
+      next: () => {
+        this.cargarSkills();
+        this.alertaService.mostrar('Habilidad eliminada correctamente');
+      },
+      error: (err) => {
+        console.error('Error al eliminar skill:', err);
+        this.alertaService.mostrar('Ocurrió un error al intentar eliminar la habilidad.');
+      }
+    });
+  }
 }

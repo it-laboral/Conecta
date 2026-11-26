@@ -18,6 +18,14 @@ export interface PendientesCountResponse {
   totalPostulantes: number;
 }
 
+export interface AdministradorAdmin {
+  id: number;
+  nombre: string;
+  email: string;
+  creado_en?: string;
+  estado: 'Activo' | 'Inactivo' | string;
+}
+
 export interface EmpresaAdmin {
   id_empresa: number;
   razonSocial: string;
@@ -78,6 +86,7 @@ export interface RespuestaApi {
   skills?: SkillAdmin[];
   ofertas?: OfertaAdmin[];
   postulantes?: PostulanteAdmin[];
+  administradores?: AdministradorAdmin[];
   [key: string]: any;
 }
 
@@ -145,10 +154,7 @@ export class AdminService {
     return this.http.put<RespuestaApi>(`${this.API_URL}/postulante/estado`, { id_postulante, estado });
   }
 
-  // ------------------------------------------
-  // E. CATÁLOGOS Y TABLAS MAESTRAS (Categorías y Skills)
-  // ------------------------------------------
-
+  
   // ------------------------------------------
   // E. CATÁLOGOS Y TABLAS MAESTRAS (Categorías y Skills)
   // ------------------------------------------
@@ -195,6 +201,7 @@ export class AdminService {
   eliminarSkill(id: number): Observable<RespuestaApi> {
     return this.http.delete<RespuestaApi>(`${this.API_URL}/skills/${id}`);
   }
+  
 
   // ------------------------------------------
   // 🟢 F. REPORTES Y BÚSQUEDAS AVANZADAS
@@ -216,5 +223,22 @@ export class AdminService {
     return this.http.get<RespuestaApi>(`${this.API_URL}/reportes/ofertas-busqueda`, { params: filtros as any }).pipe(
       map(res => res.ofertas || [])
     );
+  }
+  // ------------------------------------------
+  // G. GESTIÓN DE ADMINISTRADORES
+  // ------------------------------------------
+
+  getAdministradores(): Observable<AdministradorAdmin[]> {
+    return this.http.get<RespuestaApi>(`${this.API_URL}/administradores`).pipe(
+      map(res => res.administradores || [])
+    );
+  }
+
+  crearAdministrador(payload: { nombre: string; email: string; password: string }): Observable<RespuestaApi> {
+    return this.http.post<RespuestaApi>(`${this.API_URL}/administradores`, payload);
+  }
+
+  cambiarEstadoAdministrador(id: number, estado: 'Activo' | 'Inactivo'): Observable<RespuestaApi> {
+    return this.http.put<RespuestaApi>(`${this.API_URL}/administradores/${id}/estado`, { estado });
   }
 }

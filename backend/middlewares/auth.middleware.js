@@ -63,6 +63,17 @@ function esEmpresa(req, res, next) {
   });
 }
 
+function esAdmin(req, res, next) {
+  if (req.usuario?.tipoUsuario === 'admin') {
+    return next();
+  }
+
+  return res.status(403).json({
+    success: false,
+    error: 'Acceso denegado: Se requieren permisos de administrador.'
+  });
+}
+
 function esDuenioDelPerfil(req, res, next) {
   const id_postulante = req.params.id_postulante || req.body.id_postulante;
   const tipo = req.usuario.tipoUsuario;
@@ -100,6 +111,7 @@ function esDuenioEmpresa(req, res, next) {
 module.exports = { 
   verificarToken, 
   esEmpresa,
+  esAdmin,
   esDuenioDelPerfil, 
   esDuenioEmpresa 
 };

@@ -68,6 +68,13 @@ app.post('/api/login', async (req, res) => {
                 return res.status(401).json({ success: false, message: 'Contraseña incorrecta' });
             }
 
+        if (admin.estado === 'Inactivo') {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Tu cuenta de administrador está inactiva.'
+                });
+            }   
+            
             const token = jwt.sign(
                 { id: admin.id, email: admin.email, tipo: 'admin' },
                 jwtSecret,

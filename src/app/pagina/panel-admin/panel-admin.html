@@ -52,6 +52,12 @@
         style="cursor: pointer;">
         <span>📊 Reportes y Estadísticas</span>
       </a>
+      <a 
+        (click)="mostrarSkills = false; cambiarPestana('administradores')" 
+        [class.active]="$any(pestanaActiva) === 'administradores' && !mostrarSkills" 
+        style="cursor: pointer;">
+        <span>🛡️ Administradores</span>
+      </a>
       
       <a 
         (click)="irASkills()" 
@@ -61,7 +67,6 @@
         <span class="flecha-fluor" [class.rotada]="mostrarSkills">↓</span>
       </a>
     </nav>
-
     <button class="logout" (click)="cerrarSesion()">Cerrar Sesión</button>
   </aside>
 
@@ -134,6 +139,24 @@
         @if (cargando) {
           <div class="loading">⏳ Cargando empresas desde el servidor...</div>
         } @else if (empresas.length > 0) {
+          <div class="barra-filtros-admin">
+            <input
+              type="text"
+              class="filtro-buscador"
+              placeholder="🔍 Buscar por ID, razón social, CUIT o email..."
+              (input)="filtroEmpresaTexto = $any($event.target).value"
+            />
+            <select
+              class="filtro-estado"
+              (change)="filtroEmpresaEstado = $any($event.target).value"
+            >
+              <option value="todas">Todos los estados</option>
+              <option value="Activo">Activo</option>
+              <option value="Pendiente">Pendiente</option>
+              <option value="Inactivo">Inactivo</option>
+            </select>
+          </div>
+
           <table class="tabla-admin">
             <thead>
               <tr>
@@ -146,7 +169,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (emp of empresas; track emp.id_empresa) {
+              @for (emp of empresasFiltradas; track emp.id_empresa) {
                 <tr>
                   <td>#{{ emp.id_empresa }}</td>
                   <td><strong>{{ emp.razonSocial }}</strong></td>
@@ -185,6 +208,10 @@
                     }
                   </td>
                 </tr>
+              }@empty {
+                <tr>
+                  <td colspan="6" class="no-datos">🔎 No se encontraron empresas con ese filtro.</td>
+                </tr>
               }
             </tbody>
           </table>
@@ -199,6 +226,23 @@
         @if (cargando) {
           <div class="loading">⏳ Cargando ofertas desde el servidor...</div>
         } @else if (ofertas.length > 0) {
+          <div class="barra-filtros-admin">
+            <input
+              type="text"
+              class="filtro-buscador"
+              placeholder="🔍 Buscar por ID, título, empresa o modalidad..."
+              (input)="filtroOfertaTexto = $any($event.target).value"
+            />
+            <select
+              class="filtro-estado"
+              (change)="filtroOfertaEstado = $any($event.target).value"
+            >
+              <option value="todas">Todas las ofertas</option>
+              <option value="activas">Vigentes</option>
+              <option value="finalizadas">Finalizadas</option>
+            </select>
+          </div>
+
           <table class="tabla-admin">
             <thead>
               <tr>
@@ -212,7 +256,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (oferta of ofertas; track (oferta.id_oferta || $index)) {
+              @for (oferta of ofertasFiltradas; track (oferta.id_oferta || $index)) {
                 @let infoEstado = obtenerEstadoYConteo(oferta.fecha_publicacion, oferta.dias_duracion);
                 <tr>
                   <td>#{{ oferta.id_oferta }}</td>
@@ -240,6 +284,10 @@
                     </button>
                   </td>
                 </tr>
+              }@empty {
+                <tr>
+                  <td colspan="7" class="no-datos">🔎 No se encontraron ofertas con ese filtro.</td>
+                </tr>
               }
             </tbody>
           </table>
@@ -255,6 +303,24 @@
         @if (cargando) {
           <div class="loading">⏳ Cargando postulantes desde el servidor...</div>
         } @else if (postulantes.length > 0) {
+          <div class="barra-filtros-admin">
+            <input
+              type="text"
+              class="filtro-buscador"
+              placeholder="🔍 Buscar por nombre, DNI, legajo, carrera o email..."
+              (input)="filtroPostulanteTexto = $any($event.target).value"
+            />
+            <select
+              class="filtro-estado"
+              (change)="filtroPostulanteEstado = $any($event.target).value"
+            >
+              <option value="todas">Todos los estados</option>
+              <option value="Activo">Activo</option>
+              <option value="Pendiente">Pendiente</option>
+              <option value="Inactivo">Inactivo</option>
+            </select>
+          </div>
+
           <table class="tabla-admin">
             <thead>
               <tr>
@@ -269,7 +335,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (post of postulantes; track (post.id_postulante || post.id || $index)) {
+              @for (post of postulantesFiltrados; track (post.id_postulante || post.id || $index)) {
                 <tr>
                   <td>#{{ post.id_postulante || post.id }}</td>
                   <td><strong>{{ post.nombres || post.nombre }} {{ post.apellidos || post.apellido }}</strong></td>
@@ -306,6 +372,10 @@
                     }
                   </td>
                 </tr>
+              }@empty {
+                <tr>
+                  <td colspan="8" class="no-datos">🔎 No se encontraron postulantes con ese filtro.</td>
+                </tr>
               }
             </tbody>
           </table>
@@ -323,8 +393,151 @@
       @if (pestanaActiva === 'reportes') {
         <app-reportes-admin />
       }
-
     </div>
+
+    <!-- VISTA 6: ADMINISTRADORES -->
+      @if (pestanaActiva === 'administradores') {
+        <h3>🛡️ Gestión de Administradores</h3>
+
+    <!-- Alta de nuevo administrador -->
+    <form class="form-admin" autocomplete="off" (submit)="$event.preventDefault(); crearAdministrador()">
+      <input
+        type="text"
+        name="alta_admin_nombre"
+        autocomplete="off"
+        placeholder="Nombre completo"
+        [value]="nuevoAdminNombre"
+        (input)="nuevoAdminNombre = $any($event.target).value"
+      />
+      <input
+        type="email"
+        name="alta_admin_correo"
+        autocomplete="new-password"
+        readonly
+        (focus)="$any($event.target).removeAttribute('readonly')"
+        placeholder="Email institucional"
+        [value]="nuevoAdminEmail"
+        (input)="nuevoAdminEmail = $any($event.target).value"
+      />
+      <div class="campo-password-admin">
+        <div class="input-password-wrapper">
+          <input
+            [type]="verPasswordAdmin ? 'text' : 'password'"
+            name="alta_admin_clave"
+            autocomplete="new-password"
+            placeholder="Contraseña"
+            [value]="nuevoAdminPassword"
+            (input)="nuevoAdminPassword = $any($event.target).value"
+          />
+          <button
+            type="button"
+            class="btn-ojo-password"
+            (click)="verPasswordAdmin = !verPasswordAdmin"
+            [attr.aria-label]="verPasswordAdmin ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+            title="{{ verPasswordAdmin ? 'Ocultar contraseña' : 'Mostrar contraseña' }}">
+            @if (verPasswordAdmin) {
+              🙈
+            } @else {
+              👁️
+            }
+          </button>
+        </div>
+
+        @if (nuevoAdminPassword.length > 0 && !passwordAdminValida) {
+          <ul class="requisitos-password">
+            <li [class.cumplido]="requisitosPasswordAdmin.longitud">
+              {{ requisitosPasswordAdmin.longitud ? '✓' : '✕' }} Mínimo 8 caracteres
+            </li>
+            <li [class.cumplido]="requisitosPasswordAdmin.mayuscula">
+              {{ requisitosPasswordAdmin.mayuscula ? '✓' : '✕' }} Al menos 1 mayúscula
+            </li>
+            <li [class.cumplido]="requisitosPasswordAdmin.numero">
+              {{ requisitosPasswordAdmin.numero ? '✓' : '✕' }} Al menos 1 número
+            </li>
+            <li [class.cumplido]="requisitosPasswordAdmin.especial">
+              {{ requisitosPasswordAdmin.especial ? '✓' : '✕' }} Al menos 1 carácter especial (ej. !@#$%)
+            </li>
+          </ul>
+        }
+      </div>
+      <button type="submit" class="btn-info" [disabled]="creandoAdmin">
+        @if (creandoAdmin) {
+          Guardando...
+        } @else {
+          ➕ Agregar Admin
+        }
+      </button>
+    </form>
+    
+        <!-- Buscador -->
+        <div class="barra-filtros-admin">
+          <input
+            type="text"
+            class="filtro-buscador"
+            placeholder="🔍 Buscar por ID, nombre, email o estado..."
+            [value]="filtroAdminTexto"
+            (input)="filtroAdminTexto = $any($event.target).value"
+          />
+        </div>
+
+        <!-- Tabla -->
+        @if (cargando) {
+          <div class="loading">⏳ Cargando administradores desde el servidor...</div>
+        } @else {
+          <table class="tabla-admin">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Nombre</th>
+                <th>Email</th>
+                <th>Alta</th>
+                <th>Estado</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (admin of administradoresFiltrados; track admin.id) {
+                <tr>
+                  <td>#{{ admin.id }}</td>
+                  <td><strong>{{ admin.nombre }}</strong></td>
+                  <td>{{ admin.email }}</td>
+                  <td>{{ formatearFecha(admin.creado_en) }}</td>
+                  <td>
+                    <span
+                      class="badge"
+                      [class.activo]="admin.estado === 'Activo'"
+                      [class.inactivo]="admin.estado !== 'Activo'">
+                      {{ admin.estado || 'Activo' }}
+                    </span>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      class="btn-estado"
+                      [class.btn-desactivar]="admin.estado === 'Activo'"
+                      [class.btn-activar]="admin.estado !== 'Activo'"
+                      [disabled]="admin.estado === 'Activo' && esAdminActual(admin)"
+                      [title]="admin.estado === 'Activo' && esAdminActual(admin) ? 'No podés desactivar tu propia cuenta' : ''"
+
+                      (click)="cambiarEstadoAdmin(admin)">
+                      @if (admin.estado === 'Activo') {
+                        {{ esAdminActual(admin) ? 'Tu cuenta' : 'Desactivar' }}
+                      } @else {
+                      Activar
+                      }
+                    </button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="6" class="no-datos">⚠️ No hay administradores para mostrar.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      }
+    
 
     <!-- BOTÓN TOGGLE Y COMPONENTE INDEPENDIENTE DE SKILLS -->
     <div class="contenedor-toggle-skills" style="margin-top: 2rem;">

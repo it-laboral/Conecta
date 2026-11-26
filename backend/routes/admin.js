@@ -3,6 +3,8 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db'); 
 const nodemailer = require('nodemailer');
+const bcrypt = require('bcrypt');
+const { verificarToken, esAdmin } = require('../middlewares/auth.middleware'); // Importar el middleware esAdmin
 
 // ==========================================
 // CONFIGURACIÓN DE EMISOR DE MAILS (Nodemailer)
@@ -484,6 +486,131 @@ router.get('/reportes/ofertas-busqueda', async (req, res) => {
   } catch (error) {
     console.error('Error en reporte de ofertas:', error);
     res.status(500).json({ success: false, message: 'Error al consultar ofertas' });
+  }
+});
+
+// GESTIÓN DE ADMINISTRADORES
+router.get('/administradores', verificarToken, esAdmin, async (req, res) => {
+  try {
+    const [administradores] = await db.query(
+      `SELECT id, nombre, email, creado_en, IFNULL(estado, 'Activo') AS estado
+       FROM administrador
+       ORDER BY id DESC`
+    );
+    res.json({ success: true, administradores });
+  } catch (error) {
+    console.error('Error al obtener administradores:', error);
+    res.status(500).json({ success: false, message: 'Error al obtener administradores' });
+  }
+});
+
+const passwordRegex = /^(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
+
+router.post('/administradores', verificarToken, esAdmin, async (req, res) => {
+  const { nombre, email, password } = req.body;
+
+  if (!nombre || !nombre.trim() || !email || !email.trim() || !password) {
+    return res.status(400).json({
+      success: false,
+      message: 'Nombre, email y contraseña son obligatorios'
+    });
+  }
+
+  if (!passwordRegex.test(password)) {
+    return res.status(400).json({
+      success: false,
+      message: 'La contraseña debe tener al menos 8 caracteres, una mayúscula, un número y un carácter especial.'
+    });
+  }
+
+  const emailNormalizado = email.trim().toLowerCase();
+
+  try {
+    const [existentes] = await db.query(
+      'SELECT id FROM administrador WHERE LOWER(email) = ? LIMIT 1',
+      [emailNormalizado]
+    );
+
+    if (existentes.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Ya existe un administrador registrado con ese email'
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    const [result] = await db.query(
+      'INSERT INTO administrador (nombre, email, password, estado) VALUES (?, ?, ?, ?)',
+      [nombre.trim(), emailNormalizado, passwordHash, 'Activo']
+    );
+
+    res.status(201).json({
+      success: true,
+      id: result.insertId,
+      message: 'Administrador creado correctamente'
+    });
+  } catch (error) {
+    console.error('Error al crear administrador:', error);
+    res.status(500).json({ success: false, message: 'Error al crear el administrador' });
+  }
+});
+
+router.put('/administradores/:id/estado', verificarToken, esAdmin, async (req, res) => {
+  const idAdmin = Number(req.params.id);
+  const { estado } = req.body;
+
+  if (!['Activo', 'Inactivo'].includes(estado)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Estado inválido. Use Activo o Inactivo'
+    });
+  }
+
+  if (Number(req.usuario?.id) === idAdmin && estado === 'Inactivo') {
+    return res.status(400).json({
+      success: false,
+      message: 'No podés inactivar tu propio usuario administrador'
+    });
+  }
+
+  try {
+    const [[adminActual]] = await db.query(
+      'SELECT id, estado FROM administrador WHERE id = ?',
+      [idAdmin]
+    );
+
+    if (!adminActual) {
+      return res.status(404).json({
+        success: false,
+        message: 'Administrador no encontrado'
+      });
+    }
+
+    if (estado === 'Inactivo' && adminActual.estado === 'Activo') {
+      const [[{ totalActivos }]] = await db.query(
+        "SELECT COUNT(*) AS totalActivos FROM administrador WHERE estado = 'Activo'"
+      );
+      if (totalActivos <= 1) {
+        return res.status(400).json({
+          success: false,
+          message: 'Debe quedar al menos un administrador activo en el sistema'
+        });
+      }
+    }
+
+    await db.query(
+      'UPDATE administrador SET estado = ? WHERE id = ?',
+      [estado, idAdmin]
+    );
+
+    res.json({
+      success: true,
+      message: `Estado del administrador actualizado a ${estado}`
+    });
+  } catch (error) {
+    console.error('Error al actualizar estado del administrador:', error);
+    res.status(500).json({ success: false, message: 'Error al actualizar el estado' });
   }
 });
 

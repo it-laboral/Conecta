@@ -14,10 +14,11 @@ import {
   OfertaAdmin,
   PostulanteAdmin,
   MetricasAdmin, 
-  RespuestaApi 
+  RespuestaApi, 
+  AdministradorAdmin
 } from '../../services/admin';
 
-export type PestanaAdmin = 'empresas' | 'ofertas' | 'postulantes' | 'postulaciones' | 'reportes' | 'skills';
+export type PestanaAdmin = 'empresas' | 'ofertas' | 'postulantes' | 'postulaciones' | 'reportes' | 'skills' | 'administradores';
 
 @Component({
   selector: 'app-panel-admin',
@@ -61,6 +62,16 @@ export class PanelAdmin implements OnInit {
   ofertas: OfertaAdmin[] = [];
   postulantes: PostulanteAdmin[] = [];
 
+  // 1. Estado de filtros en memoria
+  filtroEmpresaTexto: string = '';
+  filtroEmpresaEstado: string = 'todas';
+
+  filtroOfertaTexto: string = '';
+  filtroOfertaEstado: string = 'todas';
+
+  filtroPostulanteTexto: string = '';
+  filtroPostulanteEstado: string = 'todas';
+
   // Modales Empresas
   empresaSeleccionada: EmpresaAdmin | null = null;
   mostrarModal: boolean = false;
@@ -70,6 +81,17 @@ export class PanelAdmin implements OnInit {
   postulanteSeleccionado: PostulanteAdmin | null = null;
   mostrarModalPostulante: boolean = false;
   
+  // Control administradores
+  cargadoAdministradores: boolean = false;
+  administradores: AdministradorAdmin[] = [];
+  filtroAdminTexto: string = '';
+
+  nuevoAdminNombre: string = '';
+  nuevoAdminEmail: string = '';
+  nuevoAdminPassword: string = '';
+  creandoAdmin: boolean = false;
+  verPasswordAdmin: boolean = false;
+
   ngOnInit(): void {
     // 🟢 Usamos setTimeout para posponer la actualización de métricas al siguiente tick del event loop
   setTimeout(() => {
@@ -104,9 +126,10 @@ export class PanelAdmin implements OnInit {
       this.cargarOfertas();
     } else if (nuevaPestana === 'postulantes' && !this.cargadoPostulantes) {
       this.cargarPostulantes();
+    } else if (nuevaPestana === 'administradores' && !this.cargadoAdministradores) {
+      this.cargarAdministradores();
     }
-  }
-
+}
   cargarDatos(): void {
     this.cargarMetricas();
     this.cargarPendientes(); // 👈 Carga el número de alertas rojas al iniciar
@@ -121,7 +144,7 @@ export class PanelAdmin implements OnInit {
           this.pendientesEmpresas = res.totalEmpresas || 0;
           this.pendientesPostulantes = res.totalPostulantes || 0;
           this.totalPendientes = res.totalPendientes || 0;
-         // Forza la actualización correcta sin romper el ciclo
+         // Fuerza la actualización correcta sin romper el ciclo
         this.cdr.markForCheck();
         }
       },
@@ -253,6 +276,61 @@ async bajaOfertaAdmin(idOferta: number): Promise<void> {
   }
 
   // ==========================================
+  // 2. BÚSQUEDA Y FILTROS EN MEMORIA
+  // ==========================================
+
+  private textoCoincide(busqueda: string, ...campos: unknown[]): boolean {
+    const q = busqueda.trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!q) return true;
+    return campos.some((c) => String(c ?? '').toLowerCase().includes(q));
+  }
+
+  get empresasFiltradas(): EmpresaAdmin[] {
+    return this.empresas.filter((emp) => {
+      const estadoOk =
+        this.filtroEmpresaEstado === 'todas' || (emp.estado || 'Pendiente') === this.filtroEmpresaEstado;
+      return (
+        estadoOk &&
+        this.textoCoincide(this.filtroEmpresaTexto, emp.id_empresa, emp.razonSocial, emp.cuit, emp.email)
+      );
+    });
+  }
+
+  get ofertasFiltradas(): OfertaAdmin[] {
+    return this.ofertas.filter((oferta) => {
+      const info = this.obtenerEstadoYConteo(oferta.fecha_publicacion, oferta.dias_duracion);
+      const estadoOk =
+        this.filtroOfertaEstado === 'todas' ||
+        (this.filtroOfertaEstado === 'activas' && !info.finalizada) ||
+        (this.filtroOfertaEstado === 'finalizadas' && info.finalizada);
+      return (
+        estadoOk &&
+        this.textoCoincide(this.filtroOfertaTexto, oferta.id_oferta, oferta.titulo, oferta.razonSocial, oferta.modalidad)
+      );
+    });
+  }
+
+  get postulantesFiltrados(): PostulanteAdmin[] {
+    return this.postulantes.filter((post) => {
+      const estadoOk =
+        this.filtroPostulanteEstado === 'todas' || (post.estado || 'Pendiente') === this.filtroPostulanteEstado;
+      const nombreCompleto = `${post.nombres || post.nombre || ''} ${post.apellidos || post.apellido || ''}`;
+      return (
+        estadoOk &&
+        this.textoCoincide(
+          this.filtroPostulanteTexto,
+          post.id_postulante ?? post.id,
+          nombreCompleto,
+          post.dni,
+          post.legajo,
+          post.carrera,
+          post.email
+        )
+      );
+    });
+  }
+
+  // ==========================================
   // GESTIÓN DE ESTADOS: EMPRESAS
   // ==========================================
 
@@ -370,6 +448,158 @@ async bajaOfertaAdmin(idOferta: number): Promise<void> {
     this.postulanteSeleccionado = null;
   }
 
+ // ==========================================
+  // GESTIÓN DE ADMINISTRADORES
+  // ==========================================
+  private obtenerAdminActualId(): number | null {
+    const usuario = this.authService.getUsuarioActual();
+    if (usuario?.id !== undefined && usuario?.id !== null) {
+      return Number(usuario.id);
+    }
+
+    const token = this.authService.getToken();
+    if (!token) return null;
+
+    try {
+      const payloadBase64 = token.split('.')[1];
+      if (!payloadBase64) return null;
+      const payload = JSON.parse(atob(payloadBase64));
+      return payload?.id !== undefined && payload?.id !== null ? Number(payload.id) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  esAdminActual(admin: AdministradorAdmin): boolean {
+    const idActual = this.obtenerAdminActualId();
+    return idActual !== null && Number(admin.id) === idActual;
+  }
+ 
+  private readonly passwordAdminRegex =
+    /^(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
+
+    get requisitosPasswordAdmin() {
+    const pass = this.nuevoAdminPassword || '';
+    return {
+      longitud: pass.length >= 8,
+      mayuscula: /[A-Z]/.test(pass),
+      numero: /\d/.test(pass),
+      especial: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(pass)
+    };
+  }
+
+  get passwordAdminValida(): boolean {
+    const r = this.requisitosPasswordAdmin;
+    return r.longitud && r.mayuscula && r.numero && r.especial;
+  }
+
+  cargarAdministradores(): void {
+    this.cargando = true;
+    this.adminService.getAdministradores().subscribe({
+      next: (admins: AdministradorAdmin[]) => {
+        this.administradores = admins || [];
+        this.cargadoAdministradores = true;
+        this.cargando = false;
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        console.error('Error al cargar administradores:', err);
+        this.cargadoAdministradores = true;
+        this.cargando = false;
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  crearAdministrador(): void {
+    const nombre = this.nuevoAdminNombre.trim();
+    const email = this.nuevoAdminEmail.trim().toLowerCase();
+    const password = this.nuevoAdminPassword;
+
+    if (!nombre || !email || !password) {
+      this.alertaService.mostrar('Completá nombre, email y contraseña.');
+      return;
+    }
+
+    if (!this.passwordAdminRegex.test(password)) {
+      this.alertaService.mostrar(
+        'La contraseña debe tener al menos 8 caracteres, una mayúscula, un número y un carácter especial.'
+      );
+      return;
+    }
+
+    this.creandoAdmin = true;
+    this.adminService.crearAdministrador({ nombre, email, password }).subscribe({
+      next: async (res: RespuestaApi) => {
+        this.creandoAdmin = false;
+        if (res.success) {
+          this.nuevoAdminNombre = '';
+          this.nuevoAdminEmail = '';
+          this.nuevoAdminPassword = '';
+          await this.alertaService.mostrar('Administrador creado correctamente.');
+          this.cargarAdministradores();
+        } else {
+          await this.alertaService.mostrar(
+            res.mensaje || res['message'] || 'No se pudo crear el administrador.'
+          );
+        }
+        this.cdr.detectChanges();
+      },
+      error: async (err) => {
+        this.creandoAdmin = false;
+        console.error('Error al crear administrador:', err);
+        await this.alertaService.mostrar(
+          err.error?.message || 'Error al crear el administrador.'
+        );
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  async cambiarEstadoAdmin(admin: AdministradorAdmin): Promise<void> {
+    const nuevoEstado: 'Activo' | 'Inactivo' = admin.estado === 'Activo' ? 'Inactivo' : 'Activo';
+
+    if (nuevoEstado === 'Inactivo'&& this.esAdminActual(admin)) {
+      await this.alertaService.mostrar('No podés desactivar tu propio usuario administrador.');
+      return;
+    }
+    if (nuevoEstado === 'Inactivo') {
+      const confirmado = await this.alertaService.confirmar(
+        `¿Seguro que querés pasar a ${admin.nombre} a estado Inactivo? No podrá ingresar al sistema.`
+      );
+      if (!confirmado) {
+        return;
+      }
+    }
+
+    this.adminService.cambiarEstadoAdministrador(admin.id, nuevoEstado).subscribe({
+      next: async (res: RespuestaApi) => {
+        if (res.success) {
+          admin.estado = nuevoEstado;
+          await this.alertaService.mostrar(`Estado actualizado a ${nuevoEstado}.`);
+        } else {
+          await this.alertaService.mostrar(
+            res.mensaje || res['message'] || 'No se pudo cambiar el estado.'
+          );
+        }
+        this.cdr.detectChanges();
+      },
+      error: async (err) => {
+        console.error('Error al cambiar estado de admin:', err);
+        await this.alertaService.mostrar(
+          err.error?.message || 'Error al cambiar el estado.'
+        );
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  get administradoresFiltrados(): AdministradorAdmin[] {
+    return this.administradores.filter((admin) =>
+      this.textoCoincide(this.filtroAdminTexto, admin.id, admin.nombre, admin.email, admin.estado)
+    );
+  }
+  
   // Cierre de Sesión Centralizado
   cerrarSesion(): void {
     localStorage.clear();
