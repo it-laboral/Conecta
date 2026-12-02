@@ -46,6 +46,13 @@ export class PostulacionesComponent implements OnInit {
       });
   }
 
+  volver(): void {
+    if (this.rolUsuario === 'empresa') {
+      this.router.navigate(['/perfil/empresa']);
+    } else if (this.rolUsuario === 'postulante') {
+      this.router.navigate(['/perfil/postulante']);
+    }
+  }
   // --- Carga de Datos según Rol ---
   cargarPostulaciones(usuario: any): void {
     if (!usuario) {
@@ -105,16 +112,20 @@ export class PostulacionesComponent implements OnInit {
     if (!this.searchQuery.trim()) {
       return this.postulaciones;
     }
-    const query = this.searchQuery.toLowerCase();
+    const query = this.searchQuery.toLowerCase().trim();
     return this.postulaciones.filter(p => {
-      // Ajustá estas propiedades según cómo te devuelva los datos tu API (ej: titulo_oferta, nombre_postulante, razon_social, etc.)
-      const tituloOferta = (p as any).titulo_oferta || (p as any).ofertaTitulo || '';
-      const nombrePostulante = (p as any).nombre_postulante || (p as any).postulanteNombre || '';
-      const razonSocial = (p as any).razon_social || (p as any).empresa || '';
+      const item = p as any;
+      const tituloOferta = item.titulo_oferta || item.ofertaTitulo || '';
+      const nombre = item.nombre_postulante || item.postulanteNombre || item.nombres || '';
+      const apellido = item.apellido_postulante || item.postulanteApellido || item.apellidos || '';
+      const nombreCompleto = `${nombre} ${apellido}`.trim();
+      const emailPostulante = item.email_postulante || item.email || '';
+      const razonSocial = item.razon_social || item.empresa || '';
 
       return (
         tituloOferta.toLowerCase().includes(query) ||
-        nombrePostulante.toLowerCase().includes(query) ||
+        nombreCompleto.toLowerCase().includes(query) ||
+        emailPostulante.toLowerCase().includes(query) ||
         razonSocial.toLowerCase().includes(query)
       );
     });

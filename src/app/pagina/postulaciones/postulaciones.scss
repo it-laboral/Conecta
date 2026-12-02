@@ -28,6 +28,39 @@ $danger-color: #ef4444;
   gap: 16px;
   flex-wrap: wrap;
 
+  .header-info {
+    flex: 1;
+    min-width: 240px;
+  }
+
+  .btn-volver {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    background-color: #ffffff;
+    color: $bg-gradient-start;
+    border: 1.5px solid $bg-gradient-start;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 4px rgba(15, 23, 42, 0.05);
+    transition: all 0.2s ease-in-out;
+
+    &:hover {
+      background-color: $bg-gradient-start;
+      color: #ffffff;
+      border-color: $bg-gradient-start;
+      transform: translateX(-2px);
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
+    }
+
+    &:active {
+      transform: translateX(0);
+    }
+  }
+
   h2 {
     margin: 0 0 6px 0;
     color: $bg-gradient-start;

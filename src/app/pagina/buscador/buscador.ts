@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -19,6 +19,7 @@ export class Buscador implements OnInit {
   private authService = inject(AuthService);
   private buscadorService = inject(BuscadorService);
   private router = inject(Router);
+  private cdr = inject(ChangeDetectorRef);
 
   tipoUsuario: 'postulante' | 'empresa' = 'postulante';
   cargando: boolean = false;
@@ -110,6 +111,7 @@ export class Buscador implements OnInit {
   cargarDatos(): void {
     this.cargando = true;
     this.items = [];
+    this.cdr.detectChanges();
 
     if (this.tipoUsuario === 'postulante') {
       // El postulante busca/mira perfiles de EMPRESAS
@@ -117,10 +119,12 @@ export class Buscador implements OnInit {
         next: (res: any) => {
           this.items = this.normalizarRespuestaListado(res, 'empresas');
           this.cargando = false;
+          this.cdr.detectChanges();
         },
         error: (err) => {
           console.error('Error al cargar perfiles de empresas:', err);
           this.cargando = false;
+          this.cdr.detectChanges();
         }
       });
     } else {
@@ -129,10 +133,12 @@ export class Buscador implements OnInit {
         next: (res: any) => {
           this.items = this.normalizarRespuestaListado(res, 'postulantes');
           this.cargando = false;
+          this.cdr.detectChanges();
         },
         error: (err) => {
           console.error('Error al cargar perfiles de postulantes:', err);
           this.cargando = false;
+          this.cdr.detectChanges();
         }
       });
     }
@@ -197,20 +203,24 @@ export class Buscador implements OnInit {
   abrirPerfilEmpresa(id: number | string): void {
     if (id !== undefined && id !== null) {
       this.empresaPerfilId = Number(id);
+      this.cdr.detectChanges(); // Asegura que Angular detecte el cambio y renderice el modal
     }
   }
 
   cerrarPerfilEmpresa(): void {
     this.empresaPerfilId = null;
+    this.cdr.detectChanges(); // Asegura que Angular detecte el cambio y renderice el modal
   }
 
   abrirPerfilPostulante(id: number | string): void {
     if (id !== undefined && id !== null) {
       this.postulantePerfilId = Number(id);
+      this.cdr.detectChanges(); // Asegura que Angular detecte el cambio y renderice el modal
     }
   }
 
   cerrarPerfilPostulante(): void {
     this.postulantePerfilId = null;
+    this.cdr.detectChanges(); // Asegura que Angular detecte el cambio y renderice el modal
   }
 }

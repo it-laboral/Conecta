@@ -1,5 +1,16 @@
 <div class="postulaciones-container">
+
   <header class="header">
+    @if (rolUsuario === 'postulante' || rolUsuario === 'empresa') {
+      <button 
+        type="button" 
+        class="btn-volver" 
+        (click)="volver()" 
+        title="Volver a mi perfil">
+        ← Volver al perfil
+      </button>
+    }
+
     <div class="header-info">
       <h2>
         @if (rolUsuario === 'postulante') { Mis Postulaciones }
@@ -20,13 +31,34 @@
     }
   </header>
 
-  <!-- 🔍 Buscador Local (Ubicado antes de los estados de carga/vacío para que siempre esté accesible) -->
+  <!-- 🔍 Buscador Local -->
   <div class="buscador-container mb-3">
-    <input 
-      type="text" 
-      class="form-control" 
-      placeholder="Buscar por oferta, empresa o postulante..." 
-      [(ngModel)]="searchQuery">
+    <label for="buscador-postulaciones" class="buscador-label">
+      @if (rolUsuario === 'postulante') {
+        Filtrar mis postulaciones
+      } @else if (rolUsuario === 'empresa') {
+        Filtrar candidatos postulados
+      } @else {
+        Filtrar postulaciones
+      }
+    </label>
+
+    <div class="buscador-input-wrapper">
+      <span class="icono-lupa" aria-hidden="true">🔍</span>
+      <input 
+        id="buscador-postulaciones"
+        type="text" 
+        class="form-control" 
+        [placeholder]="
+          rolUsuario === 'postulante' 
+            ? 'Buscar por puesto o empresa...' 
+            : rolUsuario === 'empresa' 
+              ? 'Buscar por oferta, candidato, email...' 
+              : 'Buscar por oferta, empresa o postulante...'
+        " 
+        [value]="searchQuery"
+        (input)="searchQuery = $any($event.target).value">
+    </div>
   </div>
 
   <!-- Estado de Carga -->

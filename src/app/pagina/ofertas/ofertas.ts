@@ -269,31 +269,36 @@ export class Ofertas implements OnInit {
   }
 
   esOfertaAbierta(oferta: any): boolean {
-    if (!oferta) return false;
+  if (!oferta) return false;
 
-    if (oferta.estado === 'Cerrada' || oferta.estado === 'Finalizada') return false;
-    if (oferta.estado === 'Abierta') return true;
+  if (oferta.estado === 'Cerrada' || oferta.estado === 'Finalizada') return false;
 
-    if (!oferta.fecha_publicacion || !oferta.dias_duracion) return false;
-
+  if (oferta.fecha_publicacion && oferta.dias_duracion) {
     const fechaLimpia = String(oferta.fecha_publicacion).trim().split('T')[0].replace(/\//g, '-');
     const partes = fechaLimpia.split('-');
 
-    if (partes.length < 3) return false;
+    if (partes.length >= 3) {
+      const anio = Number(partes[0]);
+      const mes = Number(partes[1]) - 1;
+      const dia = Number(partes[2]);
 
-    const anio = Number(partes[0]);
-    const mes = Number(partes[1]) - 1;
-    const dia = Number(partes[2]);
+      const fechaInicio = new Date(anio, mes, dia);
+      if (!isNaN(fechaInicio.getTime())) {
+        const fechaVencimiento = new Date(fechaInicio);
+        fechaVencimiento.setDate(fechaVencimiento.getDate() + Number(oferta.dias_duracion));
+        fechaVencimiento.setHours(23, 59, 59, 999);
 
-    const fechaInicio = new Date(anio, mes, dia);
-    if (isNaN(fechaInicio.getTime())) return false;
-
-    const fechaVencimiento = new Date(fechaInicio);
-    fechaVencimiento.setDate(fechaVencimiento.getDate() + Number(oferta.dias_duracion));
-    fechaVencimiento.setHours(23, 59, 59, 999);
-
-    return new Date() <= fechaVencimiento;
+        if (new Date() > fechaVencimiento) {
+          return false;
+        }
+      }
+    }
   }
+
+  if (oferta.estado === 'Abierta') return true;
+
+  return false;
+}
 
   obtenerFechaVencimiento(oferta: any): Date | null {
     if (!oferta || !oferta.fecha_publicacion || !oferta.dias_duracion) return null;

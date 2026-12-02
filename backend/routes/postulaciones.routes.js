@@ -222,6 +222,10 @@ router.get('/mis-postulaciones', verificarToken, async (req, res) => {
             const idsPostulante = [req.usuario.id_postulante, req.usuario.id]
                 .filter(val => val && val !== 'undefined' && val !== 'null');
 
+            if (idsPostulante.length === 0) {
+                return res.status(400).json({ error: 'No se pudo identificar el ID del postulante.' });
+            }
+
             const [filas] = await db.query(`
                 SELECT 
                     p.id_postulacion, p.fecha_postulacion, p.estado, 
@@ -239,6 +243,10 @@ router.get('/mis-postulaciones', verificarToken, async (req, res) => {
         if (tipoUsuario === 'empresa') {
             const idsEmpresa = [req.usuario.id_empresa, req.usuario.id]
                 .filter(val => val && val !== 'undefined' && val !== 'null');
+
+            if (idsEmpresa.length === 0) {
+                return res.status(400).json({ error: 'No se pudo identificar el ID de la empresa.' });
+            }
 
             const [filas] = await db.query(`
                 SELECT 
