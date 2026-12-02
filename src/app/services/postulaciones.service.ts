@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
-export type EstadoPostulacion = 'Pendiente' | 'En Revision' | 'Aceptado' | 'Rechazado';
+export type EstadoPostulacion = 'Pendiente' | 'En Revision' | 'Aceptado' | 'Rechazado'| 'Seleccionado';
 
 export interface Postulacion {
   id_postulacion?: number; 

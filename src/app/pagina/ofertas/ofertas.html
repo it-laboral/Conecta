@@ -75,8 +75,8 @@
                 <h4>{{ cat.nombre }}</h4>
                 <div class="chips-container">
                   @for (skill of cat.skills; track skill.skill_id) {
-                    <button type="button" 
-                            class="chip-skill" 
+                    <button type="button"
+                            class="chip-skill"
                             [class.seleccionada]="skillsSeleccionadasIds.includes(skill.skill_id)"
                             (click)="alternarHabilidad(skill.skill_id)">
                       {{ skill.nombre }}
@@ -133,20 +133,51 @@
       </div>
     </header>
 
+    <!-- Aviso único arriba del layout para ofertas vencidas sin cerrar -->
+    @if (rolUsuario === 'empresa' && verMisOfertas && ofertasVencidasSinCerrar.length > 0) {
+      <div class="aviso-vencidas">
+        <div class="aviso-vencidas-texto">
+          <strong>
+            <i class="fa-solid fa-clock-rotate-left"></i>
+            {{ ofertasVencidasSinCerrar.length === 1
+              ? 'Tenés 1 oferta con plazo vencido:'
+              : 'Tenés ' + ofertasVencidasSinCerrar.length + ' ofertas con plazo vencido:' }}
+          </strong>
+          <span>
+            Elegí una para ampliar días, editarla o cerrarla e informar el resultado.
+          </span>
+
+          <div class="aviso-vencidas-chips">
+            @for (vencida of ofertasVencidasSinCerrar; track vencida.id_oferta) {
+              <button type="button"
+                      class="chip-vencida"
+                      [class.activa]="ofertaSeleccionada?.id_oferta === vencida.id_oferta"
+                      (click)="verOfertaVencida(vencida)">
+                {{ vencida.titulo }}
+                @if (obtenerFechaVencimiento(vencida); as fVenc) {
+                  <small>(venció {{ fVenc | date:'dd/MM/yyyy' }})</small>
+                }
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+    }
+
     <!-- Panel Dos Columnas (Lista / Detalle) -->
     <div class="layout-ofertas">
 
       <!-- COLUMNA IZQUIERDA: LISTA -->
       <aside class="columna-lista">
         @for (oferta of ofertasFiltradas; track oferta.id_oferta) {
-          <div class="card-oferta" 
+          <div class="card-oferta"
                [class.seleccionada]="ofertaSeleccionada?.id_oferta === oferta.id_oferta"
                (click)="seleccionarOferta(oferta)">
-            
+
             <div class="card-header">
               <h3>{{ oferta.titulo }}</h3>
-              <span class="badge-estado" 
-                    [class.abierta]="esOfertaAbierta(oferta)" 
+              <span class="badge-estado"
+                    [class.abierta]="esOfertaAbierta(oferta)"
                     [class.cerrada]="!esOfertaAbierta(oferta)">
                 {{ esOfertaAbierta(oferta) ? 'Abierta' : 'Cerrada' }}
               </span>
@@ -171,16 +202,16 @@
       <main class="columna-detalle">
         @if (ofertaSeleccionada) {
           <div class="card-detalle-completo">
-            
+
             <div class="detalle-header-top">
               <div>
                 <h2>{{ ofertaSeleccionada.titulo }}</h2>
                 <p class="empresa-detalle"><i class="fa-regular fa-building"></i> {{ ofertaSeleccionada.razonSocial || ofertaSeleccionada.nombre_empresa || 'Empresa ITB' }}</p>
               </div>
-              
-              <div style="display: flex; gap: 10px; align-items: center;">
-                <span class="badge-estado" 
-                      [class.abierta]="esOfertaAbierta(ofertaSeleccionada)" 
+
+              <div class="detalle-badges">
+                <span class="badge-estado"
+                      [class.abierta]="esOfertaAbierta(ofertaSeleccionada)"
                       [class.cerrada]="!esOfertaAbierta(ofertaSeleccionada)">
                   {{ esOfertaAbierta(ofertaSeleccionada) ? 'Abierta' : 'Cerrada' }}
                 </span>
@@ -191,6 +222,22 @@
             <hr />
 
             <div class="detalle-body">
+              @if (esOfertaVencida(ofertaSeleccionada)) {
+                <div class="meta-item">
+                  <strong>Situación:</strong> Plazo vencido sin cerrar — podés ampliar días, editarla o cerrarla.
+                </div>
+              }
+
+              @if (ofertaSeleccionada.estado === 'Cerrada' && ofertaSeleccionada.motivo_cierre) {
+                <div class="meta-item">
+                  <strong>Motivo de cierre:</strong>
+                  {{ ofertaSeleccionada.motivo_cierre === 'cubierta_itb'
+                    ? 'Cubierta con candidato(s) de ITB Conecta'
+                    : ofertaSeleccionada.motivo_cierre === 'cubierta_externa'
+                      ? 'Cubierta por fuera de la plataforma'
+                      : 'Cancelada / cerrada sin contratación' }}
+                </div>
+              }
               <div class="meta-item">
                 <strong>Nivel de experiencia:</strong> {{ ofertaSeleccionada.experiencia }}
               </div>
@@ -204,7 +251,7 @@
                   <strong>Vence el:</strong> {{ obtenerFechaVencimiento(ofertaSeleccionada) | date:'dd/MM/yyyy' }} ({{ ofertaSeleccionada.dias_duracion }} días)
                 </div>
               }
-              
+
               <h4>Descripción del Puesto</h4>
               <p class="descripcion-texto">{{ ofertaSeleccionada.descripcion }}</p>
 
@@ -220,7 +267,7 @@
 
             <!-- BLOQUE DE ACCIONES SEGÚN EL ROL -->
             <div class="detalle-footer">
-              
+
               <!-- Rol POSTULANTE O VISITANTE -->
               @if (rolUsuario === 'postulante' || rolUsuario === 'visitante' || !rolUsuario) {
                 @if (!esOfertaAbierta(ofertaSeleccionada)) {
@@ -244,20 +291,25 @@
                   <i class="fa-solid fa-users"></i> Ver Candidatos
                 </button>
 
-                <button type="button" class="btn-editar" (click)="toggleVista(true, ofertaSeleccionada)">
-                  <i class="fa-solid fa-pen-to-square"></i> Editar Publicación
-                </button>
+                @if (ofertaSeleccionada.estado !== 'Cerrada' && ofertaSeleccionada.estado !== 'Finalizada') {
+                  <button type="button" class="btn-editar" (click)="toggleVista(true, ofertaSeleccionada)">
+                    <i class="fa-solid fa-pen-to-square"></i> Editar Publicación
+                  </button>
 
-                <button type="button" class="btn-duracion" (click)="ampliarDuracion(ofertaSeleccionada.id_oferta)">
-                  <i class="fa-solid fa-hourglass-half"></i> Ampliar Días
-                </button>
+                  <button type="button" class="btn-duracion" (click)="ampliarDuracion(ofertaSeleccionada.id_oferta)">
+                    <i class="fa-solid fa-hourglass-half"></i> Ampliar Días
+                  </button>
 
-                <button type="button" class="btn-estado" 
-                        [class.btn-cerrar]="esOfertaAbierta(ofertaSeleccionada)" 
-                        [class.btn-abrir]="!esOfertaAbierta(ofertaSeleccionada)"
-                        (click)="cambiarEstadoOferta(ofertaSeleccionada.id_oferta, esOfertaAbierta(ofertaSeleccionada) ? 'Abierta' : 'Cerrada')">
-                  <i class="fa-solid fa-power-off"></i> {{ esOfertaAbierta(ofertaSeleccionada) ? 'Cerrar Oferta' : 'Reabrir Oferta' }}
-                </button>
+                  <button type="button"
+                          class="btn-estado btn-cerrar-oferta"
+                          (click)="abrirModalCierre(ofertaSeleccionada)">
+                    <i class="fa-solid fa-power-off"></i> Cerrar Oferta
+                  </button>
+                } @else {
+                  <button type="button" class="btn-editar" (click)="duplicarOferta(ofertaSeleccionada)">
+                    <i class="fa-solid fa-copy"></i> Republicar como nueva
+                  </button>
+                }
               }
 
               <!-- Rol ADMIN -->
@@ -280,6 +332,78 @@
         }
       </main>
 
+    </div>
+  }
+
+  <!-- ========================================== -->
+  <!-- MODAL: CERRAR OFERTA Y SELECCIÓN         -->
+  <!-- ========================================== -->
+  @if (mostrarModalCierre) {
+    <div class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-header-cierre">
+          <h3>Cerrar Oferta Laboral</h3>
+          <button type="button" class="btn-cancelar" (click)="cerrarModalCierre()" [disabled]="guardandoCierre">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <p class="modal-subtitulo-oferta">
+          Oferta: <strong>{{ ofertaParaCerrar?.titulo }}</strong>
+        </p>
+
+        <div class="form-group">
+          <label><strong>¿Qué ocurrió con esta búsqueda? *</strong></label>
+
+          <label class="opcion-radio-cierre">
+            <input type="radio" name="motivoCierre" value="cubierta_itb" [(ngModel)]="motivoCierreSeleccionado" />
+            <span>Sí, seleccioné candidato(s) de ITB Conecta</span>
+          </label>
+
+          <label class="opcion-radio-cierre">
+            <input type="radio" name="motivoCierre" value="cubierta_externa" [(ngModel)]="motivoCierreSeleccionado" />
+            <span>Sí, se cubrió por fuera de la plataforma</span>
+          </label>
+
+          <label class="opcion-radio-cierre">
+            <input type="radio" name="motivoCierre" value="cancelada" [(ngModel)]="motivoCierreSeleccionado" />
+            <span>No, se canceló o cerró sin contratación</span>
+          </label>
+        </div>
+
+        @if (motivoCierreSeleccionado === 'cubierta_itb') {
+          <div class="lista-postulantes-cierre">
+            <label class="opcion-check-postulante"><strong>Marcá el/los postulante(s) seleccionado(s):</strong></label>
+
+            @if (cargandoPostulantesCierre) {
+              <p class="modal-subtitulo-oferta">Cargando postulantes...</p>
+            } @else if (postulantesOferta.length === 0) {
+              <p class="modal-subtitulo-oferta">No hay postulaciones registradas en esta oferta.</p>
+            } @else {
+              @for (post of postulantesOferta; track post.id_postulacion) {
+                <label class="opcion-check-postulante">
+                  <input type="checkbox"
+                         [checked]="estaPostulanteElegido(post.id_postulacion)"
+                         (change)="alternarPostulanteElegido(post.id_postulacion)" />
+                  <span>
+                    {{ post.nombre_postulante }} {{ post.apellido_postulante }}
+                    <small>({{ post.estado }})</small>
+                  </span>
+                </label>
+              }
+            }
+          </div>
+        }
+
+        <div class="form-actions">
+          <button type="button" class="btn-secundario" (click)="cerrarModalCierre()" [disabled]="guardandoCierre">
+            Cancelar
+          </button>
+          <button type="button" class="btn-primario" (click)="confirmarCierreOferta()" [disabled]="guardandoCierre">
+            {{ guardandoCierre ? 'Guardando...' : 'Confirmar cierre' }}
+          </button>
+        </div>
+      </div>
     </div>
   }
 

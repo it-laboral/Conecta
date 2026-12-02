@@ -154,14 +154,15 @@ router.put('/:id', verificarToken, async (req, res) => {
         return res.status(403).json({ OK: false, error: 'Solo las empresas pueden modificar ofertas.' });
     }
 
-    const { titulo, descripcion, modalidad, experiencia, dias_duracion, tipoDuracion, skill, skills } = req.body;
+    const { titulo, descripcion, modalidad, experiencia, dias_duracion, tipoDuracion, skill, skills, estado } = req.body;
     const duracionFinal = dias_duracion || tipoDuracion;
+    const estadoFinal = ['Abierta', 'Cerrada'].includes(estado) ? estado : 'Abierta';
 
     try {
         // 1. Actualizar la tabla principal 'ofertas'
         const [resultado] = await db.query(`
             UPDATE ofertas 
-            SET titulo = ?, descripcion = ?, modalidad = ?, experiencia = ?, dias_duracion = ?, fecha_publicacion = NOW()
+            SET titulo = ?, descripcion = ?, modalidad = ?, experiencia = ?, dias_duracion = ?, estado = ?, fecha_publicacion = NOW(), motivo_cierre = NULL
             WHERE id_oferta = ?
         `, [titulo, descripcion, modalidad, experiencia, duracionFinal, id_oferta]);
 
@@ -278,7 +279,7 @@ router.patch('/:id/ampliar', verificarToken, async (req, res) => {
 // =========================================================================
 router.patch('/:id/estado', verificarToken, async (req, res) => {
     const id_oferta = req.params.id;
-    const { estado } = req.body; // Espera 'Abierta' o 'Cerrada'
+    const { estado, motivo_cierre, postulantes_elegidos } = req.body;
 
     const rolUsuario = (req.usuario?.rol || req.usuario?.tipo || '').toString().toLowerCase();
     if (rolUsuario !== 'empresa' && rolUsuario !== 'admin') {
@@ -289,33 +290,73 @@ router.patch('/:id/estado', verificarToken, async (req, res) => {
         return res.status(400).json({ OK: false, error: 'Estado no válido. Debe ser "Abierta" o "Cerrada".' });
     }
 
+    const motivosValidos = ['cubierta_itb', 'cubierta_externa', 'cancelada'];
+    if (estado === 'Cerrada' && motivo_cierre && !motivosValidos.includes(motivo_cierre)) {
+        return res.status(400).json({ OK: false, error: 'Motivo de cierre no válido.' });
+    }
+
+    const conn = await db.getConnection();
     try {
-        let query = '';
-        let params = [];
+        await conn.beginTransaction();
 
         if (estado === 'Cerrada') {
-            // Si se cierra, solo cambiamos el estado
-            query = `UPDATE ofertas SET estado = ? WHERE id_oferta = ?`;
-            params = [estado, id_oferta];
+            const motivoFinal = motivo_cierre || null;
+            const [resultado] = await conn.query(
+                `UPDATE ofertas SET estado = ?, motivo_cierre = ? WHERE id_oferta = ?`,
+                ['Cerrada', motivoFinal, id_oferta]
+            );
+
+            if (resultado.affectedRows === 0) {
+                await conn.rollback();
+                return res.status(404).json({ OK: false, error: 'Oferta no encontrada.' });
+            }
+
+            if (motivoFinal === 'cubierta_itb' && Array.isArray(postulantes_elegidos) && postulantes_elegidos.length > 0) {
+                const idsElegidos = postulantes_elegidos
+                    .map(id => Number(id))
+                    .filter(id => Number.isInteger(id) && id > 0);
+
+                if (idsElegidos.length > 0) {
+                    await conn.query(
+                        `UPDATE postulacion
+                         SET estado = 'Seleccionado'
+                         WHERE id_oferta = ? AND id_postulacion IN (?)`,
+                        [id_oferta, idsElegidos]
+                    );
+                }
+            }
         } else {
-            // 💡 Si se REABRE, pasamos a 'Abierta' Y actualizamos la fecha al día de hoy para que corran los días de nuevo
-            query = `UPDATE ofertas SET estado = ?, fecha_publicacion = NOW() WHERE id_oferta = ?`;
-            params = [estado, id_oferta];
+            // Reapertura: pasa a 'Abierta', reinicia fecha_publicacion, limpia motivo_cierre
+            // y devuelve a 'Aceptado' cualquier postulante que hubiera quedado en 'Seleccionado'
+            const [resultado] = await conn.query(
+                `UPDATE ofertas SET estado = 'Abierta', motivo_cierre = NULL, fecha_publicacion = NOW() WHERE id_oferta = ?`,
+                [id_oferta]
+            );
+
+            if (resultado.affectedRows === 0) {
+                await conn.rollback();
+                return res.status(404).json({ OK: false, error: 'Oferta no encontrada.' });
+            }
+
+            await conn.query(
+                `UPDATE postulacion
+                 SET estado = 'Aceptado'
+                 WHERE id_oferta = ? AND estado = 'Seleccionado'`,
+                [id_oferta]
+            );
         }
 
-        const [resultado] = await db.query(query, params);
-
-        if (resultado.affectedRows === 0) {
-            return res.status(404).json({ OK: false, error: 'Oferta no encontrada.' });
-        }
-
-        res.json({ 
-            OK: true, 
-            message: `Oferta actualizada a estado: ${estado} exitosamente.` 
+        await conn.commit();
+        res.json({
+            OK: true,
+            message: `Oferta actualizada a estado: ${estado} exitosamente.`
         });
     } catch (error) {
+        await conn.rollback();
         console.error('Error al actualizar estado de la oferta:', error);
         res.status(500).json({ OK: false, error: 'Error interno al actualizar el estado.' });
+    } finally {
+        conn.release();
     }
 });
 

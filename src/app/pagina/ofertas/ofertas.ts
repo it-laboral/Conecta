@@ -1,10 +1,9 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
-import { Router , ActivatedRoute} from '@angular/router';
-import { Inject } from '@angular/core';
-import { OfertaService } from '../../services/oferta_service';
-import { PostulacionesService } from '../../services/postulaciones.service';
+import { Router, ActivatedRoute } from '@angular/router';
+import { OfertaService, MotivoCierre } from '../../services/oferta_service';
+import { PostulacionesService, Postulacion } from '../../services/postulaciones.service';
 import { AuthService } from '../../services/auth.service';
 import { AlertaService } from '../../services/alerta.service';
 
@@ -38,6 +37,7 @@ export class Ofertas implements OnInit {
   modoEdicion: boolean = false;
   idOfertaEnEdicion: number | null = null;
   ofertaForm!: FormGroup;
+  ofertaPendienteSkills: any = null;
 
   categoriasConSkills: CategoriaSkill[] = [];
   skillsSeleccionadasIds: number[] = [];
@@ -47,6 +47,15 @@ export class Ofertas implements OnInit {
   ofertaSeleccionada: any = null;
 
   postulacionesRealizadas: Set<number> = new Set();
+
+  // 🆕 Estado para modal de cierre y selección de postulantes
+  mostrarModalCierre: boolean = false;
+  ofertaParaCerrar: any = null;
+  motivoCierreSeleccionado: MotivoCierre | '' = '';
+  postulantesOferta: Postulacion[] = [];
+  postulantesElegidosIds: number[] = [];
+  cargandoPostulantesCierre: boolean = false;
+  guardandoCierre: boolean = false;
 
   searchQuery: string = '';
   filtroModalidad: string = 'todos';
@@ -65,26 +74,23 @@ export class Ofertas implements OnInit {
 
   ngOnInit(): void {
     const usuarioLogueado = this.authService.getUsuarioActual();
-    
-    // Normalizamos el rol en minúsculas ('postulante', 'empresa', 'admin')
+
     const rolRaw = this.authService.getTipoUsuario() || usuarioLogueado?.rol || 'visitante';
     this.rolUsuario = String(rolRaw).toLowerCase();
 
-    this.idUsuario = usuarioLogueado ? String(usuarioLogueado.id_empresa || usuarioLogueado.id_postulante || usuarioLogueado.id) : null;
+    this.idUsuario = usuarioLogueado
+      ? String(usuarioLogueado.id_empresa || usuarioLogueado.id_postulante || usuarioLogueado.id)
+      : null;
     this.nombreUsuario = usuarioLogueado ? usuarioLogueado.nombre : 'Usuario';
 
     this.inicializarFormulario();
 
-    // Detectar si ingresó por "Mis Ofertas" o por la Cartelera General
     this.route.queryParams.subscribe(params => {
       this.verMisOfertas = (params['vista'] === 'mis-ofertas');
       this.filtroEstado = this.verMisOfertas ? 'todas' : 'abiertas';
-   
-      // 1. Carga inicial (Cartelera General Pública por defecto)
       this.cargarOfertasDesdeBackend();
     });
-    
-    // 2. Cargas adicionales si hay sesión activa
+
     if (usuarioLogueado) {
       this.cargarHabilidadesYCategorias();
 
@@ -109,10 +115,10 @@ export class Ofertas implements OnInit {
     this.modoEdicion = false;
     this.idOfertaEnEdicion = null;
     this.skillsSeleccionadasIds = [];
-    this.ofertaForm.reset({ 
-      modalidad: 'Híbrido', 
-      experiencia: 'Junior', 
-      tipoDuracion: '10' 
+    this.ofertaForm.reset({
+      modalidad: 'Híbrido',
+      experiencia: 'Junior',
+      tipoDuracion: '10'
     });
   }
 
@@ -128,6 +134,15 @@ export class Ofertas implements OnInit {
     return seleccionadas;
   }
 
+  // 🆕 Ofertas de la empresa cuyo plazo expiró pero siguen sin cerrarse
+  get ofertasVencidasSinCerrar(): any[] {
+    return this.ofertasDeBaseDeDatos.filter(o =>
+      o.estado !== 'Cerrada' &&
+      o.estado !== 'Finalizada' &&
+      !this.esOfertaAbierta(o)
+    );
+  }
+
   cargarMisPostulaciones(): void {
     if (!this.idUsuario) return;
     this.postulacionesService.getByPostulante(Number(this.idUsuario)).subscribe({
@@ -139,7 +154,6 @@ export class Ofertas implements OnInit {
     });
   }
 
-  // 🔄 Carga condicional según verMisOfertas
   cargarOfertasDesdeBackend(): void {
     let peticion$ = this.ofertaService.getOfertasVigentes();
 
@@ -150,12 +164,12 @@ export class Ofertas implements OnInit {
     peticion$.subscribe({
       next: (data: any[]) => {
         this.ofertasDeBaseDeDatos = (data || []).map(o => {
-          const fechaDetectada = 
-            o.fecha_publicacion || 
-            o.fechaPublicacion || 
-            o.created_at || 
-            o.createdAt || 
-            o.fecha_creacion || 
+          const fechaDetectada =
+            o.fecha_publicacion ||
+            o.fechaPublicacion ||
+            o.created_at ||
+            o.createdAt ||
+            o.fecha_creacion ||
             o.fecha;
 
           return {
@@ -173,7 +187,6 @@ export class Ofertas implements OnInit {
     });
   }
 
-  // 🆕 Método para que el Sidebar o los botones cambien de vista
   alternarVistaEmpresa(soloMias: boolean): void {
     this.verMisOfertas = soloMias;
     this.filtroEstado = soloMias ? 'todas' : 'abiertas';
@@ -183,11 +196,51 @@ export class Ofertas implements OnInit {
   cargarHabilidadesYCategorias(): void {
     this.ofertaService.getCategoriasConSkills().subscribe({
       next: (data) => {
-        this.categoriasConSkills = data;
+        this.categoriasConSkills = data || [];
+
+        if (this.ofertaPendienteSkills) {
+          this.mapearSkillsDesdeOferta(this.ofertaPendienteSkills);
+          this.ofertaPendienteSkills = null;
+        }
         this.cdr.detectChanges();
       },
       error: (err) => console.error('Error al cargar habilidades:', err)
     });
+  }
+
+  mapearSkillsDesdeOferta(oferta: any): void {
+    if (!oferta) {
+      this.skillsSeleccionadasIds = [];
+      return;
+    }
+
+    const rawSkills = oferta.skills || oferta.skill || [];
+    if (Array.isArray(rawSkills) && rawSkills.length > 0) {
+      this.skillsSeleccionadasIds = rawSkills.map((s: any) =>
+        typeof s === 'object' ? s.skill_id : s
+      );
+      return;
+    }
+
+    if (Array.isArray(oferta.skills_nombres) && oferta.skills_nombres.length > 0) {
+      const nombresSet = new Set(
+        oferta.skills_nombres.map((n: string) => n.trim().toLowerCase())
+      );
+      const idsEncontrados: number[] = [];
+
+      for (const cat of this.categoriasConSkills || []) {
+        for (const sk of cat.skills || []) {
+          if (nombresSet.has(sk.nombre.trim().toLowerCase())) {
+            idsEncontrados.push(sk.skill_id);
+          }
+        }
+      }
+
+      this.skillsSeleccionadasIds = idsEncontrados;
+      return;
+    }
+
+    this.skillsSeleccionadasIds = [];
   }
 
   onTipoDuracionChange(): void {
@@ -238,29 +291,44 @@ export class Ofertas implements OnInit {
     this.mostrarFormulario = verForm;
 
     if (verForm) {
-      if (this.categoriasConSkills.length === 0) {
-        this.cargarHabilidadesYCategorias();
-      }
-
       if (editarOferta) {
         this.modoEdicion = true;
         this.idOfertaEnEdicion = editarOferta.id_oferta;
+
+        const duracion = String(editarOferta.dias_duracion || '10');
+        const esEstandar = duracion === '10' || duracion === '30';
+
         this.ofertaForm.patchValue({
           titulo: editarOferta.titulo,
           modalidad: editarOferta.modalidad,
           experiencia: editarOferta.experiencia,
           descripcion: editarOferta.descripcion,
-          tipoDuracion: String(editarOferta.dias_duracion || '10')
+          tipoDuracion: esEstandar ? duracion : 'personalizado',
+          diasPersonalizados: esEstandar ? null : Number(duracion)
         });
+        this.onTipoDuracionChange();
 
-        this.skillsSeleccionadasIds = (editarOferta.skills || editarOferta.skill || [])
-          .map((s: any) => typeof s === 'object' ? s.skill_id : s);
+        if (this.categoriasConSkills.length > 0) {
+          this.mapearSkillsDesdeOferta(editarOferta);
+        } else {
+          this.ofertaPendienteSkills = editarOferta;
+          this.cargarHabilidadesYCategorias();
+        }
       } else {
+        this.ofertaPendienteSkills = null;
         this.resetearFormulario();
       }
     } else {
+      this.ofertaPendienteSkills = null;
       this.resetearFormulario();
     }
+  }
+  
+  duplicarOferta(oferta: any): void {
+    if (!oferta) return;
+    this.toggleVista(true, oferta);
+    this.modoEdicion = false;
+    this.idOfertaEnEdicion = null;
   }
 
   verPostulados(idOferta: number): void {
@@ -269,35 +337,53 @@ export class Ofertas implements OnInit {
   }
 
   esOfertaAbierta(oferta: any): boolean {
-  if (!oferta) return false;
+    if (!oferta) return false;
 
-  if (oferta.estado === 'Cerrada' || oferta.estado === 'Finalizada') return false;
+    const estadoNormalizado = String(oferta.estado || '').trim().toLowerCase();
+  if (estadoNormalizado === 'cerrada' || estadoNormalizado === 'finalizada') {
+    return false;
+  }
 
-  if (oferta.fecha_publicacion && oferta.dias_duracion) {
-    const fechaLimpia = String(oferta.fecha_publicacion).trim().split('T')[0].replace(/\//g, '-');
-    const partes = fechaLimpia.split('-');
+    if (oferta.fecha_publicacion && oferta.dias_duracion) {
+      const fechaLimpia = String(oferta.fecha_publicacion).trim().split('T')[0].replace(/\//g, '-');
+      const partes = fechaLimpia.split('-');
 
-    if (partes.length >= 3) {
-      const anio = Number(partes[0]);
-      const mes = Number(partes[1]) - 1;
-      const dia = Number(partes[2]);
+      if (partes.length >= 3) {
+        const anio = Number(partes[0]);
+        const mes = Number(partes[1]) - 1;
+        const dia = Number(partes[2]);
 
-      const fechaInicio = new Date(anio, mes, dia);
-      if (!isNaN(fechaInicio.getTime())) {
-        const fechaVencimiento = new Date(fechaInicio);
-        fechaVencimiento.setDate(fechaVencimiento.getDate() + Number(oferta.dias_duracion));
-        fechaVencimiento.setHours(23, 59, 59, 999);
+        const fechaInicio = new Date(anio, mes, dia);
+        if (!isNaN(fechaInicio.getTime())) {
+          const fechaVencimiento = new Date(fechaInicio);
+          fechaVencimiento.setDate(fechaVencimiento.getDate() + Number(oferta.dias_duracion));
+          fechaVencimiento.setHours(23, 59, 59, 999);
 
-        if (new Date() > fechaVencimiento) {
-          return false;
+          if (new Date() > fechaVencimiento) {
+            return false;
+          }
         }
       }
     }
+
+    return estadoNormalizado === 'abierta' || estadoNormalizado === '';
   }
 
-  if (oferta.estado === 'Abierta') return true;
+  esOfertaVencida(oferta: any): boolean {
+  if (!oferta) return false;
+  return (
+    oferta.estado !== 'Cerrada' &&
+    oferta.estado !== 'Finalizada' &&
+    !this.esOfertaAbierta(oferta)
+  );
+}
 
-  return false;
+verOfertaVencida(oferta: any): void {
+  if (!oferta) return;
+  this.filtroEstado = 'todas';
+  this.filtrarOfertasLocal();
+  this.seleccionarOferta(oferta);
+  this.cdr.detectChanges();
 }
 
   obtenerFechaVencimiento(oferta: any): Date | null {
@@ -317,13 +403,13 @@ export class Ofertas implements OnInit {
 
     const fechaVencimiento = new Date(fechaInicio);
     fechaVencimiento.setDate(fechaVencimiento.getDate() + Number(oferta.dias_duracion));
-    
+
     return fechaVencimiento;
   }
 
   filtrarOfertasLocal(): void {
     this.ofertasFiltradas = this.ofertasDeBaseDeDatos.filter(o => {
-      const coincideBusqueda = 
+      const coincideBusqueda =
         o.titulo.toLowerCase().includes(this.searchQuery.toLowerCase()) ||
         (o.razonSocial && o.razonSocial.toLowerCase().includes(this.searchQuery.toLowerCase())) ||
         (o.skills_nombres && o.skills_nombres.some((s: string) => s.toLowerCase().includes(this.searchQuery.toLowerCase())));
@@ -366,8 +452,8 @@ export class Ofertas implements OnInit {
     }
 
     const fValue = this.ofertaForm.value;
-    const diasFinales = fValue.tipoDuracion === 'personalizado' 
-      ? Number(fValue.diasPersonalizados) 
+    const diasFinales = fValue.tipoDuracion === 'personalizado'
+      ? Number(fValue.diasPersonalizados)
       : Number(fValue.tipoDuracion);
 
     const payload = {
@@ -389,8 +475,8 @@ export class Ofertas implements OnInit {
         await this.alertaService.mostrar(this.modoEdicion ? 'Oferta actualizada con éxito.' : 'Oferta publicada con éxito.');
         this.resetearFormulario();
         this.toggleVista(false);
-        this.verMisOfertas = true; // Al guardar pasa al panel privado de la empresa
-        this.filtroEstado = 'abiertas';
+        this.verMisOfertas = true;
+        this.filtroEstado = 'todas';
         this.cargarOfertasDesdeBackend();
       },
       error: async (err) => {
@@ -422,25 +508,114 @@ export class Ofertas implements OnInit {
     }
   }
 
+  // 🔄 Si está 'Cerrada', reabre; si está abierta/vencida, abre el modal para registrar motivo y postulantes
   async cambiarEstadoOferta(ofertaId: number, estadoActual: string): Promise<void> {
-    const nuevoEstado = (estadoActual === 'Cerrada') ? 'Abierta' : 'Cerrada';
-    const accionTexto = nuevoEstado === 'Cerrada' ? 'cerrar' : 'reabrir';
+    if (estadoActual === 'Cerrada') {
+      const confirmado = await this.alertaService.confirmar('¿Estás seguro de que querés reabrir esta oferta laboral?');
+      if (!confirmado) return;
 
-    const confirmado = await this.alertaService.confirmar(`¿Estás seguro de que querés ${accionTexto} esta oferta laboral?`);
-    if (!confirmado) return;
+      this.ofertaService.cambiarEstado(ofertaId, 'Abierta').subscribe({
+        next: async () => {
+          await this.alertaService.mostrar('Oferta reabierta con éxito.');
+          this.cargarOfertasDesdeBackend();
+        },
+        error: async (err) => {
+          console.error('Error al reabrir la oferta:', err);
+          await this.alertaService.mostrar(err.error?.error || 'No se pudo reabrir la oferta.');
+        }
+      });
+      return;
+    }
 
-    this.ofertaService.cambiarEstado(ofertaId, nuevoEstado).subscribe({
+    const ofertaObj = this.ofertasDeBaseDeDatos.find(o => o.id_oferta === ofertaId) || { id_oferta: ofertaId };
+    this.abrirModalCierre(ofertaObj);
+  }
+
+  abrirModalCierre(oferta: any): void {
+    this.ofertaParaCerrar = oferta;
+    this.motivoCierreSeleccionado = '';
+    this.postulantesOferta = [];
+    this.postulantesElegidosIds = [];
+    this.mostrarModalCierre = true;
+
+    const idOferta = oferta?.id_oferta;
+    if (idOferta) {
+      this.cargandoPostulantesCierre = true;
+      this.postulacionesService.getByOferta(Number(idOferta)).subscribe({
+        next: (lista) => {
+          this.postulantesOferta = lista || [];
+          this.postulantesElegidosIds = this.postulantesOferta
+            .filter(p => p.estado === 'Seleccionado' && p.id_postulacion != null)
+            .map(p => Number(p.id_postulacion));
+          this.cargandoPostulantesCierre = false;
+          this.cdr.detectChanges();
+        },
+        error: (err) => {
+          console.error('Error al cargar postulantes para cierre:', err);
+          this.cargandoPostulantesCierre = false;
+          this.cdr.detectChanges();
+        }
+      });
+    }
+  }
+
+  cerrarModalCierre(): void {
+    this.mostrarModalCierre = false;
+    this.ofertaParaCerrar = null;
+    this.motivoCierreSeleccionado = '';
+    this.postulantesOferta = [];
+    this.postulantesElegidosIds = [];
+    this.guardandoCierre = false;
+  }
+
+  alternarPostulanteElegido(idPostulacion?: number): void {
+    if (!idPostulacion) return;
+    const idx = this.postulantesElegidosIds.indexOf(idPostulacion);
+    if (idx > -1) {
+      this.postulantesElegidosIds.splice(idx, 1);
+    } else {
+      this.postulantesElegidosIds.push(idPostulacion);
+    }
+  }
+
+  estaPostulanteElegido(idPostulacion?: number): boolean {
+    if (!idPostulacion) return false;
+    return this.postulantesElegidosIds.includes(idPostulacion);
+  }
+
+  async confirmarCierreOferta(): Promise<void> {
+    if (!this.ofertaParaCerrar?.id_oferta) return;
+
+    if (!this.motivoCierreSeleccionado) {
+      await this.alertaService.mostrar('Seleccioná qué ocurrió al cerrar la oferta.');
+      return;
+    }
+
+    if (this.motivoCierreSeleccionado === 'cubierta_itb' && this.postulantesElegidosIds.length === 0) {
+      await this.alertaService.mostrar('Marcá al menos un postulante seleccionado de ITB Conecta.');
+      return;
+    }
+
+    this.guardandoCierre = true;
+    const idOferta = Number(this.ofertaParaCerrar.id_oferta);
+    const motivo = this.motivoCierreSeleccionado;
+    const elegidos = motivo === 'cubierta_itb' ? [...this.postulantesElegidosIds] : [];
+
+    this.ofertaService.cerrarOferta(idOferta, motivo, elegidos).subscribe({
       next: async () => {
-        await this.alertaService.mostrar(`Oferta ${nuevoEstado === 'Cerrada' ? 'cerrada' : 'reabierta'} con éxito.`);
+        this.cerrarModalCierre();
+        await this.alertaService.mostrar('Oferta cerrada con éxito.');
         this.cargarOfertasDesdeBackend();
       },
       error: async (err) => {
-        console.error('Error al cambiar el estado de la oferta:', err);
-        await this.alertaService.mostrar(err.error?.error || 'No se pudo actualizar el estado de la oferta.');
+        this.guardandoCierre = false;
+        console.error('Error al cerrar oferta:', err);
+        await this.alertaService.mostrar(err.error?.error || 'No se pudo cerrar la oferta.');
+        this.cdr.detectChanges();
       }
     });
   }
-  
+
   async guardarPostulacion(ofertaId: number): Promise<void> {
     if (!this.idUsuario) {
       await this.alertaService.mostrar('Debes iniciar sesión para postularte a una oferta laboral.');

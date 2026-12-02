@@ -15,6 +15,7 @@ export interface CategoriaSkill {
 
 export type ModalidadOferta = 'Presencial' | 'Remoto' | 'Híbrido';
 export type NivelExperiencia = 'Trainee' | 'Junior' | 'Semi-Senior' | 'Senior';
+export type MotivoCierre = 'cubierta_itb' | 'cubierta_externa' | 'cancelada';
 
 export interface Oferta {
   id_oferta?: number;
@@ -70,9 +71,36 @@ export class OfertaService {
     return this.http.put<any>(`${this.apiUrl}/${idOferta}`, oferta);
   }
 
-  /** Cambiar el estado (Abierta / Cerrada) */
-  cambiarEstado(idOferta: number, estado: 'Abierta' | 'Cerrada'): Observable<any> {
-    return this.http.patch<any>(`${this.apiUrl}/${idOferta}/estado`, { estado });
+  /** Cambiar el estado (Abierta / Cerrada) con motivo y postulantes opcionales */
+  cambiarEstado(
+    idOferta: number,
+    estado: 'Abierta' | 'Cerrada',
+    motivo_cierre?: MotivoCierre | null,
+    postulantes_elegidos?: number[]
+  ): Observable<any> {
+    const body: {
+      estado: 'Abierta' | 'Cerrada';
+      motivo_cierre?: MotivoCierre | null;
+      postulantes_elegidos?: number[];
+    } = { estado };
+
+    if (motivo_cierre !== undefined) {
+      body.motivo_cierre = motivo_cierre;
+    }
+    if (postulantes_elegidos !== undefined) {
+      body.postulantes_elegidos = postulantes_elegidos;
+    }
+
+    return this.http.patch<any>(`${this.apiUrl}/${idOferta}/estado`, body);
+  }
+
+  /** Cerrar oferta indicando motivo y, si aplica, postulantes seleccionados */
+  cerrarOferta(
+    idOferta: number,
+    motivo_cierre: MotivoCierre,
+    postulantes_elegidos: number[] = []
+  ): Observable<any> {
+    return this.cambiarEstado(idOferta, 'Cerrada', motivo_cierre, postulantes_elegidos);
   }
 
   /** Ampliar el plazo de vigencia en días */

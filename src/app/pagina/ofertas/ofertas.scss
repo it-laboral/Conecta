@@ -687,3 +687,198 @@ $danger-color: #ef4444;      // Color de error / eliminación
     }
   }
 }
+// ==========================================
+// AVISO DE OFERTAS VENCIDAS Y MODAL DE CIERRE
+// ==========================================
+.aviso-vencidas {
+  position: relative;
+  z-index: 1;
+  background-color: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-left: 5px solid #d97706;
+  color: $text-dark-main;
+  padding: 14px 18px;
+  border-radius: 10px;
+  margin-bottom: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+
+  strong {
+    color: #92400e;
+  }
+
+  span {
+    color: $text-dark-muted;
+    font-size: 0.92rem;
+    margin-left: 4px;
+  }
+
+  .btn-secundario {
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    background-color: #ffffff;
+    color: $text-dark-main;
+    border: 1px solid $border-light-form;
+
+    &:hover {
+      background-color: #f8fafc;
+    }
+  }
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+}
+
+.modal-card {
+  background-color: #ffffff;
+  border: 1px solid $border-light-form;
+  border-radius: 14px;
+  max-width: 520px;
+  width: 100%;
+  padding: 24px;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+
+  h3 {
+    margin: 0;
+    color: $bg-gradient-start;
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+
+  .modal-header-cierre {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid $accent-mint;
+  }
+
+  .modal-subtitulo-oferta {
+    margin: 0 0 16px 0;
+    color: $text-dark-muted;
+    font-size: 0.95rem;
+  }
+
+  .opcion-radio-cierre {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 8px 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 500;
+    color: $text-dark-main;
+    transition: background-color 0.15s ease;
+
+    &:hover {
+      background-color: #f8fafc;
+    }
+
+    input[type="radio"] {
+      accent-color: $bg-gradient-start;
+      cursor: pointer;
+    }
+  }
+
+  .lista-postulantes-cierre {
+    margin-top: 14px;
+    padding: 12px 14px;
+    background-color: #f8fafc;
+    border: 1px solid $border-light-form;
+    border-radius: 10px;
+    max-height: 220px;
+    overflow-y: auto;
+
+    .opcion-check-postulante {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 4px;
+      cursor: pointer;
+      color: $text-dark-main;
+      font-size: 0.92rem;
+
+      input[type="checkbox"] {
+        accent-color: $bg-gradient-start;
+        cursor: pointer;
+      }
+
+      small {
+        color: $text-dark-muted;
+      }
+    }
+  }
+
+  .btn-primario,
+  .btn-secundario,
+  .btn-cancelar {
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.2s ease;
+  }
+
+  .btn-primario {
+    background-color: $bg-gradient-start;
+    color: #ffffff;
+    border: none;
+
+    &:hover:not(:disabled) {
+      background-color: #1e3a63;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
+  .btn-secundario,
+  .btn-cancelar {
+    background-color: #f1f5f9;
+    color: $text-dark-muted;
+    border: 1px solid $border-light-form;
+
+    &:hover:not(:disabled) {
+      background-color: #e2e8f0;
+      color: $text-dark-main;
+    }
+  }
+}
+
+.aviso-vencidas .btn-secundario {
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  background-color: #ffffff;
+  color: $text-dark-main;
+  border: 1px solid $border-light-form;
+
+  &:hover {
+    background-color: #f8fafc;
+  }
+}
