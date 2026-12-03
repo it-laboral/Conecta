@@ -134,7 +134,7 @@ export class PostulacionesComponent implements OnInit {
   // --- Acciones ---
   actualizarEstado(id_postulacion: number | undefined, event: Event): void {
     if (!id_postulacion) return;
-      
+
     const selectElement = event.target as HTMLSelectElement;
     const nuevoEstado = selectElement.value as EstadoPostulacion;
 
@@ -146,20 +146,33 @@ export class PostulacionesComponent implements OnInit {
         }
         this.cdr.detectChanges();
       },
-      error: (err) => console.error('Error al actualizar el estado:', err)
+      error: (err) => {
+        console.error('Error al actualizar el estado:', err);
+        this.alertaService.mostrar('No se pudo actualizar el estado de la postulación.');
+        this.cdr.detectChanges();
+      }
     });
   }
 
-  async cancelarPostulacion(id_postulacion: number | undefined) {
+  async cancelarPostulacion(id_postulacion: number | undefined): Promise<void> {
     if (!id_postulacion) return;
 
-    const confirmado = await this.alertaService.confirmar('¿Estás seguro de que deseas retirar tu postulación a esta oferta?');
+    const confirmado = await this.alertaService.confirmar(
+      '¿Estás seguro de que deseas retirar tu postulación a esta oferta?'
+    );
     if (!confirmado) return;
 
-    this.postulacionesService.cancelarPostulacion(id_postulacion).subscribe(() => {
-      this.alertaService.mostrar('Postulación retirada correctamente');
-      const usuario = this.authService.getUsuarioActual();
-      this.cargarPostulaciones(usuario);
+    this.postulacionesService.cancelarPostulacion(id_postulacion).subscribe({
+      next: () => {
+        this.alertaService.mostrar('Postulación retirada correctamente');
+        const usuario = this.authService.getUsuarioActual();
+        this.cargarPostulaciones(usuario);
+      },
+      error: (err) => {
+        console.error('Error al retirar la postulación:', err);
+        this.alertaService.mostrar('No se pudo retirar la postulación.');
+        this.cdr.detectChanges();
+      }
     });
   }
 

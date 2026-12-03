@@ -280,7 +280,7 @@ router.put('/:idPostulacion/estado', verificarToken, async (req, res) => {
     const { estado } = req.body;
     const { tipoUsuario } = req.usuario;
 
-    const estadosValidos = ['Pendiente', 'En Revision', 'Aceptado', 'Rechazado'];
+    const estadosValidos = ['Pendiente', 'En Revision', 'Aceptado', 'Rechazado', 'Seleccionado'];
     if (!estadosValidos.includes(estado)) {
         return res.status(400).json({ error: 'Estado no válido.' });
     }

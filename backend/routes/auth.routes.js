@@ -22,7 +22,13 @@ const transporter = process.env.DISABLE_EMAIL === 'true'
         pass: process.env.EMAIL_PASS
       }
     });
-    
+
+    // 👇 Ponelo acá, justo después de crear transporter:
+console.log(
+  process.env.DISABLE_EMAIL === 'true'
+    ? '[MAILER] Modo MOCK activo (DISABLE_EMAIL=true)'
+    : `[MAILER] Modo GMAIL activo | user: ${process.env.EMAIL_USER || 'NO DEFINIDO'} | pass: ${process.env.EMAIL_PASS ? 'CARGADA' : 'NO DEFINIDA'}`
+);
 const SALT_ROUNDS = 10;
 
 // ==========================================

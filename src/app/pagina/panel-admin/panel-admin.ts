@@ -330,16 +330,19 @@ async bajaOfertaAdmin(idOferta: number): Promise<void> {
     });
   }
 
-  // ==========================================
-  // GESTIÓN DE ESTADOS: EMPRESAS
-  // ==========================================
-
-  cambiarEstado(idEmpresa: number, estadoActual: string): void {
+  async cambiarEstado(idEmpresa: number, estadoActual: string): Promise<void> {
     const estadoLimpio = (estadoActual || '').trim().toLowerCase();
     const nuevoEstado = estadoLimpio === 'activo' ? 'Inactivo' : 'Activo';
 
+    if (nuevoEstado === 'Inactivo') {
+      const confirmado = await this.alertaService.confirmar(
+        '¿Querés pasar esta empresa a estado Inactivo?'
+      );
+      if (!confirmado) return;
+    }
+
     this.adminService.cambiarEstadoEmpresa(idEmpresa, nuevoEstado).subscribe({
-      next: (res: RespuestaApi) => {
+      next: async (res: RespuestaApi) => {
         if (res.success) {
           const emp = this.empresas.find(e => e.id_empresa === idEmpresa);
           if (emp) emp.estado = nuevoEstado;
@@ -351,12 +354,14 @@ async bajaOfertaAdmin(idOferta: number): Promise<void> {
           this.cargarPendientes(); // 👈 Actualiza el badge
           this.cdr.detectChanges();
         } else {
-          alert(res.mensaje || 'No se pudo cambiar el estado de la empresa.');
+          await this.alertaService.mostrar(
+            res.mensaje || 'No se pudo cambiar el estado de la empresa.'
+          );
         }
       },
-      error: (err) => {
+      error: async (err) => {
         console.error('Error al cambiar estado:', err);
-        alert('Ocurrió un error al comunicarse con el servidor.');
+        await this.alertaService.mostrar('Ocurrió un error al comunicarse con el servidor.');
       }
     });
   }
@@ -397,12 +402,19 @@ async bajaOfertaAdmin(idOferta: number): Promise<void> {
   // GESTIÓN DE ESTADOS: POSTULANTES
   // ==========================================
 
-  cambiarEstadoPostulante(idPostulante: number, estadoActual: string): void {
+  async cambiarEstadoPostulante(idPostulante: number, estadoActual: string): Promise<void> {
     const estadoLimpio = (estadoActual || '').trim().toLowerCase();
     const nuevoEstado = estadoLimpio === 'activo' ? 'Inactivo' : 'Activo';
 
+    if (nuevoEstado === 'Inactivo') {
+      const confirmado = await this.alertaService.confirmar(
+        '¿Querés pasar este postulante a estado Inactivo?'
+      );
+      if (!confirmado) return;
+    }
+
     this.adminService.cambiarEstadoPostulante(idPostulante, nuevoEstado).subscribe({
-      next: (res: RespuestaApi) => {
+      next: async (res: RespuestaApi) => {
         if (res.success) {
           const post = this.postulantes.find(p => (p.id_postulante || p.id) === idPostulante);
           if (post) post.estado = nuevoEstado;
@@ -411,15 +423,17 @@ async bajaOfertaAdmin(idOferta: number): Promise<void> {
             this.postulanteSeleccionado.estado = nuevoEstado;
           }
 
-          this.cargarPendientes(); // 👈 Actualiza el badge
+          this.cargarPendientes();
           this.cdr.detectChanges();
         } else {
-          alert(res.mensaje || 'No se pudo cambiar el estado del postulante.');
+          await this.alertaService.mostrar(
+            res.mensaje || 'No se pudo cambiar el estado del postulante.'
+          );
         }
       },
-      error: (err) => {
+      error: async (err) => {
         console.error('Error al cambiar estado del postulante:', err);
-        alert('Ocurrió un error al comunicarse con el servidor.');
+        await this.alertaService.mostrar('Ocurrió un error al comunicarse con el servidor.');
       }
     });
   }

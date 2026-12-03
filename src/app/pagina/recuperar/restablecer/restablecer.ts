@@ -63,13 +63,17 @@ export class Restablecer implements OnInit {
     this.authService.restablecerPassword(this.token, nuevaPassword).subscribe({
       next: (res) => {
         if (res.success) {
-          this.mensajeExito = res.message;
-          setTimeout(() => this.router.navigate(['/login']), 3000);
+          this.mensajeExito = res.message || 'Contraseña restablecida correctamente. Redirigiendo...';
+          this.cargando = false;
+          this.cdr.detectChanges();
+          setTimeout(() => {
+            this.router.navigate(['/sesion']);
+          }, 2000);
         } else {
-          this.mensajeError = res.message;
+          this.mensajeError = res.message || 'No se pudo restablecer la contraseña.';
+          this.cargando = false;
+          this.cdr.detectChanges();
         }
-        this.cargando = false;
-        this.cdr.detectChanges();
       },
       error: (err) => {
         this.mensajeError = err.error?.message || 'Error al procesar la solicitud.';
