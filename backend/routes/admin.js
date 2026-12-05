@@ -134,8 +134,14 @@ router.put('/empresa/estado', async (req, res) => {
     await db.query('UPDATE empresa SET estado = ? WHERE id_empresa = ?', [estado, id_empresa]);
 
     if (estado === 'Activo' && empresa && empresa.email) {
+      const remitente = process.env.EMAIL_USER
+        ? `"ITB Conecta" <${process.env.EMAIL_USER}>`
+        : '"ITB Conecta" <itbconecta@gmail.com>';
+
+      const nombreEmpresa = empresa.razonSocial || empresa.razon_social || 'Empresa';
+      
       transporter.sendMail({
-        from: '"ITB Conecta" <itbconecta@gmail.com>',
+        from: remitente,
         to: empresa.email,
         subject: '🎉 ¡La cuenta de tu empresa ha sido activada en ITB Conecta!',
         html: `
@@ -169,8 +175,12 @@ router.put('/postulante/estado', async (req, res) => {
     await db.query('UPDATE postulante SET estado = ? WHERE id_postulante = ?', [estado, id_postulante]);
 
     if (estado === 'Activo' && postulante && postulante.email) {
+      const remitente = process.env.EMAIL_USER
+        ? `"ITB Conecta" <${process.env.EMAIL_USER}>`
+        : '"ITB Conecta" <itbconecta@gmail.com>';
+      
       transporter.sendMail({
-        from: '"ITB Conecta" <itbconecta@gmail.com>',
+        from: remitente,
         to: postulante.email,
         subject: '🎉 ¡Tu cuenta ha sido activada en ITB Conecta!',
         html: `

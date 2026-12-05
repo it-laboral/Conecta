@@ -374,9 +374,18 @@ async bajaOfertaAdmin(idOferta: number): Promise<void> {
           if (emp) emp.estado = 'Activo';
           this.cargarPendientes(); // 👈 Descuenta de la alerta roja
           this.cdr.detectChanges();
+          this.alertaService.mostrar('Empresa activada y notificada por correo.');
+        } else {
+          this.alertaService.mostrar(
+            res.mensaje || 'No se pudo aprobar la empresa.'
+          );
         }
       },
-      error: (err) => console.error('Error al aprobar empresa:', err)
+      error: (err) => {
+        console.error('Error al aprobar empresa:', err);
+        this.cdr.detectChanges();
+        this.alertaService.mostrar('Ocurrió un error al comunicarse con el servidor.');
+      }
     });
   }
 
@@ -439,16 +448,26 @@ async bajaOfertaAdmin(idOferta: number): Promise<void> {
   }
 
   aprobarPostulante(idPostulante: number): void {
+    const post = this.postulantes.find(p => (p.id_postulante || p.id) === idPostulante);
+   
     this.adminService.cambiarEstadoPostulante(idPostulante, 'Activo').subscribe({
       next: (res: RespuestaApi) => {
         if (res.success) {
-          const post = this.postulantes.find(p => (p.id_postulante || p.id) === idPostulante);
           if (post) post.estado = 'Activo';
           this.cargarPendientes(); // 👈 Descuenta de la alerta roja
           this.cdr.detectChanges();
+          this.alertaService.mostrar('Postulante activado y notificado por correo.');
+        } else {
+          this.alertaService.mostrar(
+            res.mensaje || 'No se pudo aprobar el postulante.'
+          );
         }
       },
-      error: (err) => console.error('Error al aprobar postulante:', err)
+      error: (err) => {
+        console.error('Error al aprobar postulante:', err);
+        this.cdr.detectChanges();
+        this.alertaService.mostrar('Ocurrió un error al comunicarse con el servidor.');
+      }
     });
   }
 

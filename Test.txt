@@ -39,8 +39,8 @@ Requisitos:
 2)Backend Express (Puerto 3000): Servidor escuchando en http://localhost:3000.
 3)Usuarios de Prueba en BD: Verificar que existan al menos un usuario Postulante y un usuario Empresa activos en la base de datos local.
 4)No es necesario tener encendido el cliente frontend en Angular para ejecutar estas pruebas.
-5)Abrí los archivos dentro de la carpeta test-k6/ y asegurate de que el email y contraseña coincidan con usuarios reales de tu base de datos local:
-Comandos de ejecucion parado en la terminal del proyecto:
+5)Abra los archivos dentro de la carpeta test-k6/ y asegúrese de que el email y contraseña coincidan con usuarios reales de tu base de datos local:
+Comandos de ejecucion en terminal del proyecto:
 a) k6 run test-k6/stress-postulante.js
 b) k6 run test-k6/stress-empresa.js
 c) k6 run test-k6/stress-combined.js
