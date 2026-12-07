@@ -510,7 +510,7 @@ verOfertaVencida(oferta: any): void {
 
   // 🔄 Si está 'Cerrada', reabre; si está abierta/vencida, abre el modal para registrar motivo y postulantes
   async cambiarEstadoOferta(ofertaId: number, estadoActual: string): Promise<void> {
-    if (estadoActual === 'Cerrada') {
+    if (String(estadoActual || '').trim().toLowerCase() === 'cerrada') {
       const confirmado = await this.alertaService.confirmar('¿Estás seguro de que querés reabrir esta oferta laboral?');
       if (!confirmado) return;
 

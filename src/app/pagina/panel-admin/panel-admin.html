@@ -257,7 +257,7 @@
             </thead>
             <tbody>
               @for (oferta of ofertasFiltradas; track (oferta.id_oferta || $index)) {
-                @let infoEstado = obtenerEstadoYConteo(oferta.fecha_publicacion, oferta.dias_duracion);
+                @let infoEstado = obtenerEstadoYConteo(oferta);
                 <tr>
                   <td>#{{ oferta.id_oferta }}</td>
                   <td>
@@ -266,7 +266,15 @@
                   </td>
                   <td>{{ formatearFecha(oferta.fecha_publicacion) }}</td>
                   <td>
-                    @if (infoEstado.finalizada) {
+                    @if (infoEstado.cerradaManual) {
+                      <span
+                        class="badge inactivo"
+                        [title]="formatearMotivoCierre(infoEstado.motivoCierre)"
+                        style="cursor: help;"
+                      >
+                        Cerrada por empresa
+                      </span>
+                    } @else if (infoEstado.finalizada) {
                       <span class="badge inactivo">Expiró ({{ oferta.dias_duracion || 10 }}d)</span>
                     } @else {
                       <span class="badge activo">⌛ Quedan {{ infoEstado.dias }} días</span>

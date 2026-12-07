@@ -93,6 +93,8 @@ router.get('/ofertas', async (req, res) => {
         o.experiencia, 
         o.fecha_publicacion, 
         o.dias_duracion, 
+        o.estado,
+        o.motivo_cierre,
         e.razonSocial 
       FROM ofertas o
       LEFT JOIN empresa e ON o.id_empresa = e.id_empresa
@@ -473,6 +475,9 @@ router.get('/reportes/ofertas-busqueda', async (req, res) => {
         o.modalidad, 
         o.experiencia, 
         o.fecha_publicacion,
+        o.dias_duracion,
+        o.estado,
+        o.motivo_cierre,
         e.razonSocial
       FROM ofertas o
       LEFT JOIN empresa e ON o.id_empresa = e.id_empresa

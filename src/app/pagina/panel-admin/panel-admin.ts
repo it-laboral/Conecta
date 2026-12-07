@@ -218,25 +218,27 @@ export class PanelAdmin implements OnInit {
     });
   }
 
-  // Moderación de Ofertas
-async bajaOfertaAdmin(idOferta: number): Promise<void> {
-  const confirmado = await this.alertaService.confirmar(`¿Está seguro de que desea eliminar la oferta #${idOferta} de manera permanente?`);
-  if (!confirmado) return;
+// Moderación de Ofertas
+  async bajaOfertaAdmin(idOferta: number): Promise<void> {
+    const confirmado = await this.alertaService.confirmar(`¿Está seguro de que desea eliminar la oferta #${idOferta} de manera permanente?`);
+    if (!confirmado) return;
 
-  this.adminService.eliminarOferta(idOferta).subscribe({
-    next: async (res: RespuestaApi) => {
-      if (res.success) {
-        await this.alertaService.mostrar(`Oferta #${idOferta} eliminada con éxito.`);
-        this.ofertas = this.ofertas.filter(o => o.id_oferta !== idOferta);
-        this.cdr.detectChanges();
+    this.adminService.eliminarOferta(idOferta).subscribe({
+      next: async (res: any) => {
+        if (res?.success || res?.OK) {
+          this.ofertas = this.ofertas.filter(o => o.id_oferta !== idOferta);
+          this.cdr.detectChanges();
+          await this.alertaService.mostrar(`Oferta #${idOferta} eliminada con éxito.`);
+        } else {
+          await this.alertaService.mostrar(res?.error || res?.mensaje || 'No se pudo eliminar la oferta.');
+        }
+      },
+      error: async (err) => {
+        console.error('Error al eliminar oferta:', err);
+        await this.alertaService.mostrar(err.error?.error || 'Ocurrió un error al intentar eliminar la oferta.');
       }
-    },
-    error: async (err) => {
-      console.error('Error al eliminar oferta:', err);
-      await this.alertaService.mostrar('Ocurrió un error al intentar eliminar la oferta.');
-    }
-  });
-}
+    });
+  }
 
   // Helpers de Fechas
   formatearFecha(fechaRaw: string | Date | null | undefined): string {
@@ -251,28 +253,58 @@ async bajaOfertaAdmin(idOferta: number): Promise<void> {
     });
   }
 
-  obtenerEstadoYConteo(fechaPub: string | Date | null | undefined, diasDuracion: number = 10) {
-    if (!fechaPub) return { estadoText: 'Sin Fecha', dias: 0, finalizada: true };
+  obtenerEstadoYConteo(oferta: any) {
+    const estadoBD = String(oferta?.estado || '').trim().toLowerCase();
+    const cerradaManual = estadoBD === 'cerrada' || estadoBD === 'finalizada';
+
+    if (cerradaManual) {
+      return {
+        estadoText: 'Cerrada',
+        dias: 0,
+        finalizada: true,
+        cerradaManual: true,
+        motivoCierre: oferta?.motivo_cierre || null
+      };
+    }
+
+    const fechaPub = oferta?.fecha_publicacion;
+    const diasDuracion = Number(oferta?.dias_duracion ?? 10);
+
+    if (!fechaPub) {
+      return { estadoText: 'Sin Fecha', dias: 0, finalizada: true, cerradaManual: false, motivoCierre: null };
+    }
 
     const inicio = new Date(fechaPub);
-    if (isNaN(inicio.getTime())) return { estadoText: 'Sin Fecha', dias: 0, finalizada: true };
+    if (isNaN(inicio.getTime())) {
+      return { estadoText: 'Sin Fecha', dias: 0, finalizada: true, cerradaManual: false, motivoCierre: null };
+    }
 
     const fin = new Date(inicio);
-    fin.setDate(inicio.getDate() + Number(diasDuracion));
+    fin.setDate(inicio.getDate() + diasDuracion);
 
     const hoy = new Date();
     const diferenciaMs = fin.getTime() - hoy.getTime();
     const diasRestantes = Math.ceil(diferenciaMs / (1000 * 60 * 60 * 24));
 
     if (diasRestantes <= 0) {
-      return { estadoText: 'Finalizada', dias: 0, finalizada: true };
+      return { estadoText: 'Finalizada', dias: 0, finalizada: true, cerradaManual: false, motivoCierre: null };
     }
 
-    return { 
-      estadoText: 'Vigente', 
-      dias: diasRestantes, 
-      finalizada: false 
+    return {
+      estadoText: 'Vigente',
+      dias: diasRestantes,
+      finalizada: false,
+      cerradaManual: false,
+      motivoCierre: null
     };
+  }
+  formatearMotivoCierre(motivo: string | null | undefined): string {
+    const mapa: Record<string, string> = {
+      cubierta_itb: 'Motivo: Cubierta por ITB Conecta',
+      cubierta_externa: 'Motivo: Cubierta externamente',
+      cancelada: 'Motivo: Búsqueda cancelada'
+    };
+    return motivo ? (mapa[motivo] || `Motivo: ${motivo}`) : 'Cerrada manualmente por la empresa';
   }
 
   // ==========================================
@@ -298,7 +330,7 @@ async bajaOfertaAdmin(idOferta: number): Promise<void> {
 
   get ofertasFiltradas(): OfertaAdmin[] {
     return this.ofertas.filter((oferta) => {
-      const info = this.obtenerEstadoYConteo(oferta.fecha_publicacion, oferta.dias_duracion);
+      const info = this.obtenerEstadoYConteo(oferta);
       const estadoOk =
         this.filtroOfertaEstado === 'todas' ||
         (this.filtroOfertaEstado === 'activas' && !info.finalizada) ||
