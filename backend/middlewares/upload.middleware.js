@@ -132,9 +132,16 @@ const uploadCV = multer({
 
   storage: storageCV,
   limits: {
-    // Máximo 5 MB
-    fileSize: 5 * 1024 * 1024
-  },
+  // Máximo 5 MB para el PDF
+  fileSize: 5 * 1024 * 1024,
+
+  // Máximo 5 MB para los datos JSON del CV
+  fieldSize: 5 * 1024 * 1024,
+
+  // Un archivo y un campo de datos
+  files: 1,
+  fields: 1
+},
   fileFilter: (req, file, cb) => {
     if (file.mimetype === 'application/pdf') {
       cb(null, true);

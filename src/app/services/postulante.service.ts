@@ -55,14 +55,25 @@ export class PostulanteService {
     );
   }
 
-  subirCV(idPostulante: number, archivo: File): Observable<RespuestaCV> {
-    const formData = new FormData();
-    formData.append('cv', archivo);
+  subirCV(
+  idPostulante: number,
+  archivo: File,
+  cvDatos: object
+): Observable<RespuestaCV> {
 
-    return this.http.post<RespuestaCV>(
-      `${this.apiUrl}/perfil/${idPostulante}/cv`,
-      formData
-    );
-  }
+  const formData = new FormData();
 
+  formData.append('cv', archivo);
+  formData.append('cv_datos', JSON.stringify(cvDatos));
+
+  return this.http.post<RespuestaCV>(
+    `${this.apiUrl}/perfil/${idPostulante}/cv`,
+    formData
+  );
+}
+obtenerDatosCV(idPostulante: number): Observable<any> {
+  return this.http.get(
+    `${this.apiUrl}/perfil/${idPostulante}/cv-datos`
+  );
+}
 }

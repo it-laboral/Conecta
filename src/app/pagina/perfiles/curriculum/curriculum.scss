@@ -674,3 +674,28 @@ $radius-btn: 10px;
     padding: 15mm 18mm 20mm !important; // Márgenes de impresión A4 limpios
   }
 }
+/* BOTONES DE EDICIÓN DE HABILIDADES */
+
+.skills-list .skill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+
+.skill-accion {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 3px;
+  font-size: 14px;
+  border-radius: 5px;
+  transition: background 0.2s ease;
+}
+
+.skill-accion:hover {
+  background: rgba(0, 0, 0, 0.08);
+}

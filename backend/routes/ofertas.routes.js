@@ -164,8 +164,7 @@ router.put('/:id', verificarToken, async (req, res) => {
             UPDATE ofertas 
             SET titulo = ?, descripcion = ?, modalidad = ?, experiencia = ?, dias_duracion = ?, estado = ?, fecha_publicacion = NOW(), motivo_cierre = NULL
             WHERE id_oferta = ?
-        `, [titulo, descripcion, modalidad, experiencia, duracionFinal, id_oferta]);
-
+`, [titulo, descripcion, modalidad, experiencia, duracionFinal, estadoFinal, id_oferta]);
         if (resultado.affectedRows === 0) {
             return res.status(404).json({ OK: false, error: 'Oferta no encontrada.' });
         }

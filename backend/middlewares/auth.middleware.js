@@ -79,11 +79,15 @@ function esDuenioDelPerfil(req, res, next) {
   const tipo = req.usuario.tipoUsuario;
 
   if (
-    tipo === 'admin' || 
-    (id_postulante && String(req.usuario.id_postulante) === String(id_postulante))
-  ) {
-    return next();
-  }
+  tipo === 'admin' ||
+  (
+    tipo === 'postulante' &&
+    id_postulante &&
+    String(req.usuario.id_postulante) === String(id_postulante)
+  )
+) {
+  return next();
+}
 
   return res.status(403).json({ 
     error: 'Acceso denegado: No tenés permisos para modificar este perfil' 

@@ -4,7 +4,7 @@ import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { PostulanteService } from '../../../services/postulante.service';
 import { PerfilPostulante, SkillDTO } from '../../../services/perfil';
-
+import { AlertaService } from '../../../services/alerta.service';
 @Component({
   selector: 'app-curriculum',
   standalone: true,
@@ -15,6 +15,7 @@ import { PerfilPostulante, SkillDTO } from '../../../services/perfil';
 export class Curriculum implements OnInit {
   private postulanteService = inject(PostulanteService);
   private cdr = inject(ChangeDetectorRef);
+  private alertaService = inject(AlertaService);
 
   // Referencia directa al contenedor del CV en la plantilla HTML (#cvPreview)
   @ViewChild('cvPreview') cvPreviewRef!: ElementRef<HTMLElement>;
@@ -22,6 +23,8 @@ export class Curriculum implements OnInit {
   esDuenio: boolean = true;
   mostrandoVistaPrevia = false;
   idPostulante: number | null = null;
+  cargandoCV = true;
+  errorCargaCV = false;
 
   // ESTADO INICIAL
   perfil: PerfilPostulante = {
@@ -50,35 +53,113 @@ export class Curriculum implements OnInit {
 
   // ESTADOS DE EDICIÓN
   editandoFormacion = false;
+  indiceFormacionEditando: number | null = null;
   nuevaFormacion = { titulo: '', institucion: '', fechaInicio: '', fechaFin: '' };
 
   editandoExperiencia = false;
   nuevaExperiencia = { empresa: '', puesto: '', desde: '', hasta: '', descripcion: '' };
-
-  editandoSkill = false;
-  nuevaSkill = '';
+  indiceExperienciaEditando: number | null = null;
+ editandoSkill = false;
+ indiceSkillEditando: number | null = null;
+ nuevaSkill = '';
 
   editandoIdioma = false;
-  nuevoIdioma = { idioma: '', nivel: '' };
+ indiceIdiomaEditando: number | null = null;
+ nuevoIdioma = { idioma: '', nivel: '' };
 
   editandoCurso = false;
+  indiceCursoEditando: number | null = null;
   nuevoCurso = { nombre: '', institucion: '', fecha: '', descripcion: '' };
 
   editandoProyecto = false;
+  indiceProyectoEditando: number | null = null;
   nuevoProyecto = { nombre: '', descripcion: '', tecnologias: '', enlace: '' };
 
   ngOnInit(): void {
-    this.idPostulante = this.obtenerIdSesion();
+  this.idPostulante = this.obtenerIdSesion();
 
-    if (this.idPostulante) {
-      console.log('ID de postulante cargado correctamente:', this.idPostulante);
-      // Opcional: Cargar datos guardados del servidor
-      // this.cargarPerfilServidor(this.idPostulante);
-    } else {
-      console.warn('Atención: No se encontró un ID de postulante en el localStorage.');
-    }
+  if (this.idPostulante) {
+    this.cargarPerfilServidor(this.idPostulante);
+  } else {
+    this.cargandoCV = false;
+    this.errorCargaCV = true;
+
+    alert('No se pudo identificar tu sesión.');
   }
+}
+private cargarPerfilServidor(idPostulante: number): void {
 
+  this.cargandoCV = true;
+  this.errorCargaCV = false;
+
+  this.postulanteService.obtenerDatosCV(idPostulante).subscribe({
+
+    next: (res) => {
+      try {
+        if (!res?.success) {
+          throw new Error('Respuesta inválida del servidor.');
+        }
+
+        const datos = typeof res.data === 'string'
+          ? JSON.parse(res.data)
+          : res.data;
+
+        if (datos !== null) {
+
+          if (!datos || typeof datos !== 'object' || Array.isArray(datos)) {
+            throw new Error('Formato de CV inválido.');
+          }
+
+          this.perfil = {
+            ...this.perfil,
+            ...datos,
+
+            redes: {
+              ...this.perfil.redes,
+              ...datos.redes
+            },
+
+            skills: datos.skills ?? [],
+            otras_habilidades: datos.otras_habilidades ?? [],
+            estudios: datos.estudios ?? [],
+            experiencias: datos.experiencias ?? [],
+            cursos: datos.cursos ?? [],
+            idiomas: datos.idiomas ?? [],
+            proyectos: datos.proyectos ?? []
+          };
+        }
+
+        this.perfil.cv_url = res.cv_url || '';
+        this.perfil.cv_nombre = res.cv_nombre || '';
+
+        if (datos === null && res.cv_url) {
+          alert(
+            'Tenés un PDF guardado anteriormente, pero deberás completar el formulario una vez más.'
+          );
+        }
+
+      } catch (error) {
+        this.errorCargaCV = true;
+        console.error('Error al interpretar el CV:', error);
+        alert('No se pudieron recuperar los datos del CV.');
+
+      } finally {
+        this.cargandoCV = false;
+        this.cdr.detectChanges();
+      }
+    },
+
+    error: (error) => {
+      this.cargandoCV = false;
+      this.errorCargaCV = true;
+
+      console.error('Error al recuperar el CV:', error);
+      alert('No se pudo cargar el currículum. Volvé a ingresar para reintentar.');
+
+      this.cdr.detectChanges();
+    }
+  });
+}
   private obtenerIdSesion(): number | null {
     const usuarioStorage = localStorage.getItem('usuario') || localStorage.getItem('user');
 
@@ -128,79 +209,214 @@ export class Curriculum implements OnInit {
   }
 
   // FORMACIÓN ACADÉMICA
-  agregarFormacion(): void {
-    if (this.esDuenio) this.editandoFormacion = true;
+ agregarFormacion(): void {
+  if (!this.esDuenio) return;
+
+  this.cancelarFormacion();
+  this.editandoFormacion = true;
+}
+
+editarFormacion(indice: number): void {
+  if (!this.esDuenio) return;
+
+  const estudio = this.perfil.estudios[indice];
+
+  if (!estudio) return;
+
+  const fechas = (estudio.estado || '').split(' - ');
+
+  this.nuevaFormacion = {
+    titulo: estudio.titulo,
+    institucion: estudio.institucion,
+    fechaInicio: fechas[0] || '',
+    fechaFin: fechas[1] === 'Actualidad'
+      ? ''
+      : fechas.slice(1).join(' - ')
+  };
+
+  this.indiceFormacionEditando = indice;
+  this.editandoFormacion = true;
+}
+
+guardarFormacion(): void {
+  if (!this.esDuenio) return;
+
+  if (!this.nuevaFormacion.titulo.trim() ||
+      !this.nuevaFormacion.institucion.trim()) {
+    alert('Completá el título y la institución.');
+    return;
   }
 
-  guardarFormacion(): void {
-    if (!this.nuevaFormacion.titulo.trim() || !this.nuevaFormacion.institucion.trim()) {
-      alert('Completá el título y la institución.');
-      return;
-    }
+  const estado = this.nuevaFormacion.fechaFin.trim()
+    ? `${this.nuevaFormacion.fechaInicio} - ${this.nuevaFormacion.fechaFin}`
+    : `${this.nuevaFormacion.fechaInicio} - Actualidad`;
 
-    const estado = this.nuevaFormacion.fechaFin.trim()
-      ? `${this.nuevaFormacion.fechaInicio} - ${this.nuevaFormacion.fechaFin}`
-      : `${this.nuevaFormacion.fechaInicio} - Actualidad`;
-
-    if (!this.perfil.estudios) this.perfil.estudios = [];
-
-    this.perfil.estudios.push({
-      titulo: this.nuevaFormacion.titulo.trim(),
-      institucion: this.nuevaFormacion.institucion.trim(),
-      estado: estado
-    });
-
-    this.cancelarFormacion();
+  if (!this.perfil.estudios) {
+    this.perfil.estudios = [];
   }
 
-  cancelarFormacion(): void {
-    this.nuevaFormacion = { titulo: '', institucion: '', fechaInicio: '', fechaFin: '' };
-    this.editandoFormacion = false;
+  const estudio = {
+    titulo: this.nuevaFormacion.titulo.trim(),
+    institucion: this.nuevaFormacion.institucion.trim(),
+    estado: estado
+  };
+
+  if (this.indiceFormacionEditando !== null) {
+    this.perfil.estudios[this.indiceFormacionEditando] = estudio;
+  } else {
+    this.perfil.estudios.push(estudio);
   }
+
+  this.cancelarFormacion();
+}
+
+async eliminarFormacion(indice: number): Promise<void> {
+  if (!this.esDuenio) return;
+
+  const confirmado = await this.alertaService.confirmar(
+    '¿Estás seguro de que querés eliminar esta formación académica?'
+  );
+
+  if (confirmado) {
+    this.perfil.estudios.splice(indice, 1);
+    this.cdr.detectChanges();
+  }
+}
+
+cancelarFormacion(): void {
+  this.nuevaFormacion = {
+    titulo: '',
+    institucion: '',
+    fechaInicio: '',
+    fechaFin: ''
+  };
+
+  this.indiceFormacionEditando = null;
+  this.editandoFormacion = false;
+}
 
   // EXPERIENCIA LABORAL
   agregarExperiencia(): void {
-    if (this.esDuenio) this.editandoExperiencia = true;
+  if (!this.esDuenio) return;
+
+  this.cancelarExperiencia();
+  this.editandoExperiencia = true;
+}
+
+editarExperiencia(indice: number): void {
+  if (!this.esDuenio) return;
+
+  const experiencia = this.perfil.experiencias[indice];
+  if (!experiencia) return;
+
+  this.nuevaExperiencia = {
+    empresa: experiencia.empresa,
+    puesto: experiencia.puesto,
+    desde: experiencia.desde,
+    hasta: experiencia.hasta,
+    descripcion: experiencia.descripcion
+  };
+
+  this.indiceExperienciaEditando = indice;
+  this.editandoExperiencia = true;
+}
+
+guardarExperiencia(): void {
+  if (!this.esDuenio) return;
+
+  if (!this.nuevaExperiencia.empresa.trim() ||
+      !this.nuevaExperiencia.puesto.trim()) {
+    this.alertaService.mostrar('Completá la empresa y el puesto.');
+    return;
   }
 
-  guardarExperiencia(): void {
-    if (!this.nuevaExperiencia.empresa.trim() || !this.nuevaExperiencia.puesto.trim()) {
-      alert('Completá la empresa y el puesto.');
-      return;
-    }
-
-    if (!this.perfil.experiencias) this.perfil.experiencias = [];
-
-    this.perfil.experiencias.push({
-      empresa: this.nuevaExperiencia.empresa.trim(),
-      puesto: this.nuevaExperiencia.puesto.trim(),
-      desde: this.nuevaExperiencia.desde.trim(),
-      hasta: this.nuevaExperiencia.hasta.trim(),
-      descripcion: this.nuevaExperiencia.descripcion.trim()
-    });
-
-    this.cancelarExperiencia();
+  if (!this.perfil.experiencias) {
+    this.perfil.experiencias = [];
   }
 
-  cancelarExperiencia(): void {
-    this.nuevaExperiencia = { empresa: '', puesto: '', desde: '', hasta: '', descripcion: '' };
-    this.editandoExperiencia = false;
+  const experiencia = {
+    empresa: this.nuevaExperiencia.empresa.trim(),
+    puesto: this.nuevaExperiencia.puesto.trim(),
+    desde: this.nuevaExperiencia.desde.trim(),
+    hasta: this.nuevaExperiencia.hasta.trim(),
+    descripcion: this.nuevaExperiencia.descripcion.trim()
+  };
+
+  if (this.indiceExperienciaEditando !== null) {
+    this.perfil.experiencias[this.indiceExperienciaEditando] = experiencia;
+  } else {
+    this.perfil.experiencias.push(experiencia);
   }
+
+  this.cancelarExperiencia();
+}
+
+async eliminarExperiencia(indice: number): Promise<void> {
+  if (!this.esDuenio) return;
+
+  const confirmado = await this.alertaService.confirmar(
+    '¿Estás seguro de que querés eliminar esta experiencia laboral?'
+  );
+
+  if (confirmado) {
+    this.perfil.experiencias.splice(indice, 1);
+    this.cdr.detectChanges();
+  }
+}
+
+cancelarExperiencia(): void {
+  this.nuevaExperiencia = {
+    empresa: '',
+    puesto: '',
+    desde: '',
+    hasta: '',
+    descripcion: ''
+  };
+
+  this.indiceExperienciaEditando = null;
+  this.editandoExperiencia = false;
+}
+
 
   // HABILIDADES
-  agregarSkill(): void {
-    if (this.esDuenio) this.editandoSkill = true;
+agregarSkill(): void {
+  if (!this.esDuenio) return;
+
+  this.cancelarSkill();
+  this.editandoSkill = true;
+}
+
+editarSkill(indice: number): void {
+  if (!this.esDuenio) return;
+
+  const skill = this.perfil.skills[indice];
+  if (!skill) return;
+
+  this.nuevaSkill = skill.nombre;
+  this.indiceSkillEditando = indice;
+  this.editandoSkill = true;
+}
+
+guardarSkill(): void {
+  if (!this.esDuenio) return;
+
+  const nombreSkill = this.nuevaSkill.trim();
+
+  if (!nombreSkill) {
+    this.alertaService.mostrar('Escribí una habilidad.');
+    return;
   }
 
-  guardarSkill(): void {
-    const nombreSkill = this.nuevaSkill.trim();
-    if (!nombreSkill) {
-      alert('Escribí una habilidad.');
-      return;
-    }
+  if (!this.perfil.skills) {
+    this.perfil.skills = [];
+  }
 
-    if (!this.perfil.skills) this.perfil.skills = [];
-
+  if (this.indiceSkillEditando !== null) {
+    this.perfil.skills[this.indiceSkillEditando] = {
+      ...this.perfil.skills[this.indiceSkillEditando],
+      nombre: nombreSkill
+    };
+  } else {
     const nuevoSkill: SkillDTO = {
       skill_id: Date.now(),
       categoria_id: 0,
@@ -208,98 +424,286 @@ export class Curriculum implements OnInit {
     };
 
     this.perfil.skills.push(nuevoSkill);
-    this.cancelarSkill();
   }
 
-  cancelarSkill(): void {
-    this.nuevaSkill = '';
-    this.editandoSkill = false;
+  this.cancelarSkill();
+}
+
+async eliminarSkill(indice: number): Promise<void> {
+  if (!this.esDuenio) return;
+
+  const confirmado = await this.alertaService.confirmar(
+    '¿Estás seguro de que querés eliminar esta habilidad?'
+  );
+
+  if (confirmado) {
+    this.perfil.skills.splice(indice, 1);
+    this.cdr.detectChanges();
   }
+}
+
+cancelarSkill(): void {
+  this.nuevaSkill = '';
+  this.indiceSkillEditando = null;
+  this.editandoSkill = false;
+}
 
   // IDIOMAS
-  agregarIdioma(): void {
-    if (this.esDuenio) this.editandoIdioma = true;
+agregarIdioma(): void {
+  if (!this.esDuenio) return;
+
+  this.cancelarIdioma();
+  this.editandoIdioma = true;
+}
+
+editarIdioma(indice: number): void {
+  if (!this.esDuenio) return;
+
+  const idioma = this.perfil.idiomas[indice];
+  if (!idioma) return;
+
+  this.nuevoIdioma = {
+    idioma: idioma.idioma,
+    nivel: idioma.nivel
+  };
+
+  this.indiceIdiomaEditando = indice;
+  this.editandoIdioma = true;
+}
+
+guardarIdioma(): void {
+  if (!this.esDuenio) return;
+
+  if (!this.nuevoIdioma.idioma.trim() ||
+      !this.nuevoIdioma.nivel.trim()) {
+    this.alertaService.mostrar(
+      'Completá el idioma y el nivel.'
+    );
+    return;
   }
 
-  guardarIdioma(): void {
-    if (!this.nuevoIdioma.idioma.trim() || !this.nuevoIdioma.nivel.trim()) {
-      alert('Completá el idioma y el nivel.');
-      return;
-    }
-
-    if (!this.perfil.idiomas) this.perfil.idiomas = [];
-
-    this.perfil.idiomas.push({
-      idioma: this.nuevoIdioma.idioma.trim(),
-      nivel: this.nuevoIdioma.nivel.trim()
-    });
-
-    this.cancelarIdioma();
+  if (!this.perfil.idiomas) {
+    this.perfil.idiomas = [];
   }
 
-  cancelarIdioma(): void {
-    this.nuevoIdioma = { idioma: '', nivel: '' };
-    this.editandoIdioma = false;
+  const idioma = {
+    idioma: this.nuevoIdioma.idioma.trim(),
+    nivel: this.nuevoIdioma.nivel.trim()
+  };
+
+  if (this.indiceIdiomaEditando !== null) {
+    this.perfil.idiomas[this.indiceIdiomaEditando] = idioma;
+  } else {
+    this.perfil.idiomas.push(idioma);
   }
+
+  this.cancelarIdioma();
+}
+
+async eliminarIdioma(indice: number): Promise<void> {
+  if (!this.esDuenio) return;
+
+  const confirmado = await this.alertaService.confirmar(
+    '¿Estás seguro de que querés eliminar este idioma?'
+  );
+
+  if (confirmado) {
+    this.perfil.idiomas.splice(indice, 1);
+    this.cdr.detectChanges();
+  }
+}
+
+cancelarIdioma(): void {
+  this.nuevoIdioma = {
+    idioma: '',
+    nivel: ''
+  };
+
+  this.indiceIdiomaEditando = null;
+  this.editandoIdioma = false;
+}
 
   // CURSOS Y CERTIFICACIONES
-  agregarCurso(): void {
-    if (this.esDuenio) this.editandoCurso = true;
+agregarCurso(): void {
+  if (!this.esDuenio) return;
+
+  this.cancelarCurso();
+  this.editandoCurso = true;
+}
+
+editarCurso(indice: number): void {
+  if (!this.esDuenio) return;
+
+  const curso = this.perfil.cursos[indice];
+  if (!curso) return;
+
+  this.nuevoCurso = {
+    nombre: curso.nombre,
+    institucion: curso.institucion,
+    fecha: curso.fecha,
+    descripcion: curso.descripcion
+  };
+
+  this.indiceCursoEditando = indice;
+  this.editandoCurso = true;
+}
+
+guardarCurso(): void {
+  if (!this.esDuenio) return;
+
+  if (!this.nuevoCurso.nombre.trim() ||
+      !this.nuevoCurso.institucion.trim()) {
+    this.alertaService.mostrar(
+      'Completá el nombre del curso y la institución.'
+    );
+    return;
   }
 
-  guardarCurso(): void {
-    if (!this.nuevoCurso.nombre.trim() || !this.nuevoCurso.institucion.trim()) {
-      alert('Completá el nombre del curso y la institución.');
-      return;
-    }
-
-    if (!this.perfil.cursos) this.perfil.cursos = [];
-
-    this.perfil.cursos.push({
-      nombre: this.nuevoCurso.nombre.trim(),
-      institucion: this.nuevoCurso.institucion.trim(),
-      fecha: this.nuevoCurso.fecha.trim(),
-      descripcion: this.nuevoCurso.descripcion.trim()
-    });
-
-    this.cancelarCurso();
+  if (!this.perfil.cursos) {
+    this.perfil.cursos = [];
   }
 
-  cancelarCurso(): void {
-    this.nuevoCurso = { nombre: '', institucion: '', fecha: '', descripcion: '' };
-    this.editandoCurso = false;
+  const curso = {
+    nombre: this.nuevoCurso.nombre.trim(),
+    institucion: this.nuevoCurso.institucion.trim(),
+    fecha: this.nuevoCurso.fecha.trim(),
+    descripcion: this.nuevoCurso.descripcion.trim()
+  };
+
+  if (this.indiceCursoEditando !== null) {
+    this.perfil.cursos[this.indiceCursoEditando] = curso;
+  } else {
+    this.perfil.cursos.push(curso);
   }
+
+  this.cancelarCurso();
+}
+
+async eliminarCurso(indice: number): Promise<void> {
+  if (!this.esDuenio) return;
+
+  const confirmado = await this.alertaService.confirmar(
+    '¿Estás seguro de que querés eliminar este curso o certificación?'
+  );
+
+  if (confirmado) {
+    this.perfil.cursos.splice(indice, 1);
+    this.cdr.detectChanges();
+  }
+}
+
+cancelarCurso(): void {
+  this.nuevoCurso = {
+    nombre: '',
+    institucion: '',
+    fecha: '',
+    descripcion: ''
+  };
+
+  this.indiceCursoEditando = null;
+  this.editandoCurso = false;
+}
+
 
   // PROYECTOS
-  agregarProyecto(): void {
-    if (this.esDuenio) this.editandoProyecto = true;
+agregarProyecto(): void {
+  if (!this.esDuenio) return;
+
+  this.cancelarProyecto();
+  this.editandoProyecto = true;
+}
+
+editarProyecto(indice: number): void {
+  if (!this.esDuenio) return;
+
+  const proyecto = this.perfil.proyectos[indice];
+  if (!proyecto) return;
+
+  this.nuevoProyecto = {
+    nombre: proyecto.nombre,
+    descripcion: proyecto.descripcion,
+    tecnologias: proyecto.tecnologias,
+    enlace: proyecto.enlace
+  };
+
+  this.indiceProyectoEditando = indice;
+  this.editandoProyecto = true;
+}
+
+guardarProyecto(): void {
+  if (!this.esDuenio) return;
+
+  if (!this.nuevoProyecto.nombre.trim() ||
+      !this.nuevoProyecto.descripcion.trim()) {
+    this.alertaService.mostrar(
+      'Completá el nombre y la descripción del proyecto.'
+    );
+    return;
   }
 
-  guardarProyecto(): void {
-    if (!this.nuevoProyecto.nombre.trim() || !this.nuevoProyecto.descripcion.trim()) {
-      alert('Completá el nombre y la descripción del proyecto.');
-      return;
-    }
-
-    if (!this.perfil.proyectos) this.perfil.proyectos = [];
-
-    this.perfil.proyectos.push({
-      nombre: this.nuevoProyecto.nombre.trim(),
-      descripcion: this.nuevoProyecto.descripcion.trim(),
-      tecnologias: this.nuevoProyecto.tecnologias.trim(),
-      enlace: this.nuevoProyecto.enlace.trim()
-    });
-
-    this.cancelarProyecto();
+  if (!this.perfil.proyectos) {
+    this.perfil.proyectos = [];
   }
 
-  cancelarProyecto(): void {
-    this.nuevoProyecto = { nombre: '', descripcion: '', tecnologias: '', enlace: '' };
-    this.editandoProyecto = false;
+  const proyecto = {
+    nombre: this.nuevoProyecto.nombre.trim(),
+    descripcion: this.nuevoProyecto.descripcion.trim(),
+    tecnologias: this.nuevoProyecto.tecnologias.trim(),
+    enlace: this.nuevoProyecto.enlace.trim()
+  };
+
+  if (this.indiceProyectoEditando !== null) {
+    this.perfil.proyectos[this.indiceProyectoEditando] = proyecto;
+  } else {
+    this.perfil.proyectos.push(proyecto);
   }
 
+  this.cancelarProyecto();
+}
+
+async eliminarProyecto(indice: number): Promise<void> {
+  if (!this.esDuenio) return;
+
+  const confirmado = await this.alertaService.confirmar(
+    '¿Estás seguro de que querés eliminar este proyecto?'
+  );
+
+  if (confirmado) {
+    this.perfil.proyectos.splice(indice, 1);
+    this.cdr.detectChanges();
+  }
+}
+
+cancelarProyecto(): void {
+  this.nuevoProyecto = {
+    nombre: '',
+    descripcion: '',
+    tecnologias: '',
+    enlace: ''
+  };
+
+  this.indiceProyectoEditando = null;
+  this.editandoProyecto = false;
+}
   // GENERACIÓN Y SUBIDA DE PDF CON MÁRGENES REALES EN TODAS LAS HOJAS
 private async procesarPDF(descargarEnPC: boolean = true): Promise<void> {
+    if (this.esDuenio && this.cargandoCV) {
+    alert('Esperá a que termine de cargar el currículum.');
+    return;
+  }
+
+  if (this.esDuenio && this.errorCargaCV) {
+    alert('No se puede guardar el CV porque ocurrió un error al recuperar los datos.');
+    return;
+  }
+
+  if (this.esDuenio && (
+    !this.perfil.nombres.trim() ||
+    !this.perfil.apellidos.trim()
+  )) {
+    alert('Completá tu nombre y apellido antes de guardar el CV.');
+    return;
+  }
   if (this.perfil?.cv_url && !this.esDuenio) {
     if (descargarEnPC) {
       const link = document.createElement('a');
@@ -335,54 +739,126 @@ private async procesarPDF(descargarEnPC: boolean = true): Promise<void> {
       windowWidth: 800
     });
 
-    const imgData = canvas.toDataURL('image/jpeg', 0.98);
 
-    // 3. Configuración A4 y Márgenes
+    // 3. Configuración A4 y márgenes
     const pdf = new jsPDF('p', 'mm', 'a4');
-    const pageWidth = 210;
-    const pageHeight = 297;
-    
-    // Márgenes deseados en mm
+
     const marginTop = 12;
-    const marginBottom = 15;
     const marginLeft = 12;
+    const printableWidth = 186;
+    const printableHeight = 270;
 
-    const printableWidth = pageWidth - (marginLeft * 2); // 186 mm
-    const printableHeight = pageHeight - marginTop - marginBottom; // 270 mm de área útil por hoja
+    const mmPorPixel = printableWidth / canvas.width;
+    const maxAltoPagina = Math.floor(printableHeight / mmPorPixel);
 
-    const imgWidth = printableWidth;
-    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+    // Buscar espacios blancos para evitar cortar textos
+    const ctxOrigen = canvas.getContext('2d');
 
-    let heightLeft = imgHeight;
-    let yOffset = 0;
-    let page = 0;
+    if (!ctxOrigen || maxAltoPagina < 1) {
+      throw new Error('No se pudo preparar la paginación del CV.');
+    }
 
-    // 4. Renderizado con máscaras de margen por página
-    while (heightLeft > 0) {
-      if (page > 0) {
+    const pixeles = ctxOrigen.getImageData(
+      0, 0, canvas.width, canvas.height
+    ).data;
+
+    const filaBlanca = (y: number): boolean => {
+      for (let x = 0; x < canvas.width; x++) {
+        const i = (y * canvas.width + x) * 4;
+
+        if (
+          pixeles[i + 3] > 0 &&
+          (pixeles[i] < 245 ||
+           pixeles[i + 1] < 245 ||
+           pixeles[i + 2] < 245)
+        ) {
+          return false;
+        }
+      }
+
+      return true;
+    };
+
+    // Eliminar espacio blanco innecesario al final
+    let ultimo = canvas.height;
+
+    while (ultimo > 1 && filaBlanca(ultimo - 1)) {
+      ultimo--;
+    }
+
+    // 4. Generar una imagen independiente por página
+    let inicio = 0;
+    let pagina = 0;
+
+    while (inicio < ultimo) {
+      let fin = Math.min(inicio + maxAltoPagina, ultimo);
+
+      if (fin < ultimo) {
+        const limite = Math.max(
+          inicio + 1,
+          fin - Math.floor(maxAltoPagina * 0.30)
+        );
+
+        // Buscar espacios entre secciones o líneas
+        for (const espacio of [
+          Math.ceil(3 / mmPorPixel),
+          Math.ceil(0.7 / mmPorPixel)
+        ]) {
+          let consecutivas = 0;
+          let encontrado = false;
+
+          for (let y = fin - 1; y >= limite; y--) {
+            consecutivas = filaBlanca(y)
+              ? consecutivas + 1
+              : 0;
+
+            if (consecutivas >= espacio) {
+              fin = y + Math.floor(consecutivas / 2);
+              encontrado = true;
+              break;
+            }
+          }
+
+          if (encontrado) break;
+        }
+      }
+
+      const alto = fin - inicio;
+
+      const canvasPagina = document.createElement('canvas');
+      canvasPagina.width = canvas.width;
+      canvasPagina.height = alto;
+
+      const ctx = canvasPagina.getContext('2d');
+
+      if (!ctx) {
+        throw new Error('No se pudo generar la página del CV.');
+      }
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, alto);
+
+      ctx.drawImage(
+        canvas,
+        0, inicio, canvas.width, alto,
+        0, 0, canvas.width, alto
+      );
+
+      if (pagina > 0) {
         pdf.addPage();
       }
 
-      // Posición de la imagen para esta hoja
-      const imgY = marginTop - yOffset;
-      pdf.addImage(imgData, 'JPEG', marginLeft, imgY, imgWidth, imgHeight);
+      pdf.addImage(
+        canvasPagina.toDataURL('image/jpeg', 0.98),
+        'JPEG',
+        marginLeft,
+        marginTop,
+        printableWidth,
+        alto * mmPorPixel
+      );
 
-      // MÁSCARAS BLANCAS: Tapan cualquier texto que invada los márgenes superior e inferior
-      pdf.setFillColor(255, 255, 255);
-      
-      // Margen Superior
-      pdf.rect(0, 0, pageWidth, marginTop, 'F');
-      
-      // Margen Inferior (Garantiza los 15mm limpios al pie de página)
-      pdf.rect(0, pageHeight - marginBottom, pageWidth, marginBottom, 'F');
-      
-      // Márgenes Laterales
-      pdf.rect(0, 0, marginLeft, pageHeight, 'F');
-      pdf.rect(pageWidth - marginLeft, 0, marginLeft, pageHeight, 'F');
-
-      heightLeft -= printableHeight;
-      yOffset += printableHeight;
-      page++;
+      inicio = fin;
+      pagina++;
     }
 
     const nombreArchivo = `CV-${this.perfil?.nombres || 'Postulante'}-${this.perfil?.apellidos || ''}.pdf`;
@@ -399,8 +875,14 @@ private async procesarPDF(descargarEnPC: boolean = true): Promise<void> {
       const pdfBlob = pdf.output('blob');
       const archivoPDF = new File([pdfBlob], nombreArchivo, { type: 'application/pdf' });
 
-      this.postulanteService.subirCV(this.idPostulante, archivoPDF).subscribe({
-        next: (res: any) => {
+const { cv_url, cv_nombre, ...cvDatos } = this.perfil;
+
+this.postulanteService.subirCV(
+  this.idPostulante,
+  archivoPDF,
+  cvDatos
+).subscribe({
+  next: (res: any) => {
           if (res?.cv_url) this.perfil.cv_url = res.cv_url;
           if (res?.cv_nombre) this.perfil.cv_nombre = res.cv_nombre;
           alert('¡CV guardado exitosamente en la plataforma!');

@@ -2,6 +2,7 @@ const { Router } = require('express');
 const router = Router();
 const db = require('../db');
 const multer = require('multer');
+const fs = require('fs');
 const { uploadFotoPerfil, uploadCV } = require('../middlewares/upload.middleware');
 
 // 🔒 Middlewares de seguridad
@@ -247,20 +248,48 @@ router.post('/perfil/:id_postulante/foto', verificarToken, esDuenioDelPerfil, (r
 // 5. POST: SUBIR CV DEL POSTULANTE
 // (Acceso: Solo el dueño del perfil o Admin)
 // ====================================================================
-router.post('/perfil/:id_postulante/cv', verificarToken, esDuenioDelPerfil, (req, res) => {
+// ====================================================================
+// 5. POST: SUBIR CV Y GUARDAR DATOS EDITABLES
+// ====================================================================
+router.post('/perfil/:id_postulante/cv', verificarToken, (req, res) => {
+
+  const { id_postulante } = req.params;
+
+  if (
+    req.usuario.tipoUsuario !== 'postulante' ||
+    String(req.usuario.id_postulante) !== String(id_postulante)
+  ) {
+    return res.status(403).json({
+      success: false,
+      message: 'No tenés permisos para modificar este currículum.'
+    });
+  }
+
   uploadCV.single('cv')(req, res, async (err) => {
-    if (err instanceof multer.MulterError) {
-      if (err.code === 'LIMIT_FILE_SIZE') {
-        return res.status(400).json({
-          success: false,
-          message: 'El CV es demasiado grande. Máximo permitido: 5 MB.'
-        });
+
+    const eliminarArchivoNuevo = async () => {
+      if (req.file?.path) {
+        await fs.promises.unlink(req.file.path).catch(() => {});
       }
-      return res.status(400).json({ success: false, message: err.message });
-    }
+    };
 
     if (err) {
-      return res.status(400).json({ success: false, message: err.message });
+      await eliminarArchivoNuevo();
+
+      let mensaje = err.message;
+
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        mensaje = 'El CV es demasiado grande. Máximo 5 MB.';
+      }
+
+      if (err.code === 'LIMIT_FIELD_VALUE') {
+        mensaje = 'Los datos del CV superan los 5 MB permitidos.';
+      }
+
+      return res.status(400).json({
+        success: false,
+        message: mensaje
+      });
     }
 
     if (!req.file) {
@@ -270,34 +299,109 @@ router.post('/perfil/:id_postulante/cv', verificarToken, esDuenioDelPerfil, (req
       });
     }
 
-    const { id_postulante } = req.params;
+    let cvDatos;
+
+    try {
+      cvDatos = JSON.parse(req.body.cv_datos);
+
+      if (
+        !cvDatos ||
+        typeof cvDatos !== 'object' ||
+        Array.isArray(cvDatos)
+      ) {
+        throw new Error('Datos inválidos');
+      }
+
+    } catch (error) {
+      await eliminarArchivoNuevo();
+
+      return res.status(400).json({
+        success: false,
+        message: 'Los datos editables del CV no son válidos.'
+      });
+    }
+
     const cvUrl = `/uploads/cv/${req.file.filename}`;
     const cvNombre = req.file.originalname;
 
     try {
       await db.query(
-        `INSERT INTO perfil_postulante (id_postulante, cv_url, cv_nombre)
-         VALUES (?, ?, ?)
-         ON DUPLICATE KEY UPDATE 
+        `INSERT INTO perfil_postulante
+          (id_postulante, cv_url, cv_nombre, cv_datos)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
           cv_url = VALUES(cv_url),
-          cv_nombre = VALUES(cv_nombre)`,
-        [id_postulante, cvUrl, cvNombre]
+          cv_nombre = VALUES(cv_nombre),
+          cv_datos = VALUES(cv_datos)`,
+        [
+          id_postulante,
+          cvUrl,
+          cvNombre,
+          JSON.stringify(cvDatos)
+        ]
       );
 
       return res.json({
         success: true,
-        message: 'CV subido correctamente.',
+        message: 'Currículum guardado correctamente.',
         cv_url: cvUrl,
         cv_nombre: cvNombre
       });
+
     } catch (error) {
+      await eliminarArchivoNuevo();
+
       console.error('Error al guardar CV en la BD:', error);
+
       return res.status(500).json({
         success: false,
-        message: 'El archivo se subió, pero no se pudo guardar la información en la base de datos.'
+        message: 'No se pudo guardar el currículum.'
       });
     }
   });
 });
+// ====================================================================
+// 6. GET: RECUPERAR DATOS EDITABLES DEL CV
+// (Acceso: Solo el postulante dueño del perfil)
+// ====================================================================
+router.get('/perfil/:id_postulante/cv-datos', verificarToken, async (req, res) => {
 
+  const { id_postulante } = req.params;
+
+  if (
+    req.usuario.tipoUsuario !== 'postulante' ||
+    String(req.usuario.id_postulante) !== String(id_postulante)
+  ) {
+    return res.status(403).json({
+      success: false,
+      message: 'No tenés permisos para acceder a este currículum.'
+    });
+  }
+
+  try {
+    const [rows] = await db.query(
+      `SELECT cv_datos, cv_url, cv_nombre
+       FROM perfil_postulante
+       WHERE id_postulante = ?`,
+      [id_postulante]
+    );
+
+    const datos = rows[0];
+
+    return res.json({
+      success: true,
+      data: datos?.cv_datos ?? null,
+      cv_url: datos?.cv_url ?? null,
+      cv_nombre: datos?.cv_nombre ?? null
+    });
+
+  } catch (error) {
+    console.error('Error al recuperar datos del CV:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Error al recuperar los datos del currículum.'
+    });
+  }
+});
 module.exports = router;
