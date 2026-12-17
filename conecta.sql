@@ -164,6 +164,7 @@ CREATE TABLE `perfil_postulante` (
   `portfolio` varchar(255) DEFAULT NULL,
   `cv_url` varchar(255) DEFAULT NULL,
   `cv_nombre` varchar(255) DEFAULT NULL,
+  `cv_datos` varchar(255) DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
