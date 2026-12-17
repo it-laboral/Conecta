@@ -439,10 +439,16 @@ verOfertaVencida(oferta: any): void {
   }
 
   private sincronizarSeleccionDerecha(): void {
-    if (!this.ofertaSeleccionada || !this.ofertasFiltradas.some(o => o.id_oferta === this.ofertaSeleccionada.id_oferta)) {
-      this.seleccionarPrimeraDisponible(this.ofertasFiltradas);
+    const ofertaActualizada = this.ofertasFiltradas.find(
+        o => o.id_oferta === this.ofertaSeleccionada?.id_oferta
+    );
+
+    if (ofertaActualizada) {
+        this.seleccionarOferta(ofertaActualizada);
+    } else {
+        this.seleccionarPrimeraDisponible(this.ofertasFiltradas);
     }
-  }
+}
 
   async guardarOferta(): Promise<void> {
     if (this.ofertaForm.invalid || this.skillsSeleccionadasIds.length === 0) {
